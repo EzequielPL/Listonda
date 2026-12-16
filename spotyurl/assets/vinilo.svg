@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 104" width="320" height="104">
+  <defs>
+    <linearGradient id="disc" x2="1" y2="1">
+      <stop stop-color="#40566A"/>
+      <stop offset=".5" stop-color="#101B28"/>
+      <stop offset="1" stop-color="#344656"/>
+    </linearGradient>
+    <linearGradient id="wave">
+      <stop stop-color="#16BB98" stop-opacity="0"/>
+      <stop offset=".35" stop-color="#28D4A3"/>
+      <stop offset=".65" stop-color="#28D4A3"/>
+      <stop offset="1" stop-color="#16BB98" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <path d="M4 52H29 M36 50v4 M44 45v14 M52 49v6 M60 39v26 M68 31v42 M76 44v16 M84 40v24 M92 21v62 M100 34v36 M108 45v14 M116 39v26 M204 39v26 M212 45v14 M220 34v36 M228 21v62 M236 40v24 M244 44v16 M252 31v42 M260 39v26 M268 49v6 M276 45v14 M284 50v4 M291 52H316" fill="none" stroke="url(#wave)" stroke-width="4" stroke-linecap="round"/>
+  <g transform="translate(160 52)">
+    <circle r="47" fill="url(#disc)" stroke="#577387"/>
+    <g stroke="#B5D6E9" stroke-opacity=".18" fill="none">
+      <circle r="41"/><circle r="36"/><circle r="31"/><circle r="26"/>
+    </g>
+    <path d="M-37 -14Q-30 -33 -12 -38 M37 14Q30 33 12 38" fill="none" stroke="#C7F7F0" stroke-opacity=".6" stroke-width="2" stroke-linecap="round"/>
+    <circle r="20" fill="#40E5AE"/>
+    <path d="M-5 -8L8 0 -5 8Z" fill="#10212B" stroke="#10212B" stroke-width="3" stroke-linejoin="round"/>
+  </g>
+</svg>

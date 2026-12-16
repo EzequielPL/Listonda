@@ -122,6 +122,20 @@ class EtiquetaElidida(QLabel):
         self._elidir()
 
 
+class Vinilo(QLabel):
+    """Ajusta la ilustración al espacio disponible cuando se abre el registro."""
+
+    def __init__(self):
+        super().__init__(alignment=Qt.AlignCenter)
+        self.icono = QIcon(str(ICON_PATH.with_name("vinilo.svg")))
+        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Ignored)
+        self.setMaximumHeight(104)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.setPixmap(self.icono.pixmap(event.size()))
+
+
 class Chip(QLabel):
     """Contador de un estado; al pulsarlo filtra la tabla por ese estado."""
 
@@ -180,7 +194,7 @@ class MainWindow(QMainWindow):
         lay.addWidget(self._tabla(), 1)
         lay.addLayout(self._pie())
         self.log_view = QPlainTextEdit(readOnly=True, maximumBlockCount=2000)
-        self.log_view.setFixedHeight(140)
+        self.log_view.setMaximumHeight(140)
         self.log_view.setVisible(False)
         lay.addWidget(self.log_view)
         self._atajos()
@@ -188,6 +202,7 @@ class MainWindow(QMainWindow):
         for sig in (self.model.dataChanged, self.model.rowsInserted, self.model.rowsRemoved, self.model.modelReset):
             sig.connect(self._refrescar)
         self._restaurar_estado_ui()
+        (self.url if self.modo == 0 else self.texto).setFocus()
         self._validar_entrada()
         self._refrescar()
         self._comprobar_ytdlp()
@@ -199,8 +214,8 @@ class MainWindow(QMainWindow):
     # Construcción ────────────────────────────────────────────────────────────
 
     def _cabecera(self):
-        titulo = QLabel("Spotify → YouTube", objectName="title")
-        sub = QLabel("Convierte playlists y álbumes de Spotify en enlaces de YouTube", objectName="subtitle")
+        titulo = QLabel("Spotify to You-rl", objectName="title")
+        sub = QLabel("De Spotify a YouTube", objectName="subtitle")
         col = QVBoxLayout()
         col.setSpacing(0)
         col.addWidget(titulo)
@@ -218,7 +233,7 @@ class MainWindow(QMainWindow):
         self.addAction(preferencias)
 
         logo = QLabel()
-        logo.setPixmap(QIcon(str(ICON_PATH)).pixmap(44, 44))
+        logo.setPixmap(QIcon(str(ICON_PATH)).pixmap(50, 50))
 
         self.btn_recientes = QToolButton(text="Recientes  ▾", objectName="ghost", popupMode=QToolButton.InstantPopup)
         self.btn_recientes.setToolTip("Volver a convertir o actualizar una lista reciente")
@@ -259,13 +274,13 @@ class MainWindow(QMainWindow):
         segs.addWidget(self.lbl_ayuda)
         v.addLayout(segs)
 
-        self.url = QLineEdit(placeholderText="https://open.spotify.com/playlist/…  o  /album/…")
+        self.url = QLineEdit(objectName="sourceUrl", placeholderText="Pega el enlace de una playlist o un álbum público de Spotify")
         self.url.setClearButtonEnabled(True)
         self.url.setToolTip(f"Enlace de Spotify ({atajo('Ctrl+L')})")
         self.url.setAcceptDrops(False)   # lo arrastrado lo gestiona la ventana (rellena y convierte)
         self.url.textChanged.connect(self._validar_entrada)
         self.url.returnPressed.connect(self._convertir)
-        pegar = QPushButton("Pegar")
+        pegar = self.btn_pegar = QPushButton("Pegar", objectName="paste")
         pegar.setToolTip("Pega el enlace del portapapeles y, si es válido, convierte")
         pegar.clicked.connect(self._pegar)
         pagina_url = QWidget()
@@ -364,7 +379,7 @@ class MainWindow(QMainWindow):
         self.tabla.setShowGrid(False)
         self.tabla.setWordWrap(False)
         self.tabla.verticalHeader().setVisible(False)
-        self.tabla.verticalHeader().setDefaultSectionSize(34)
+        self.tabla.verticalHeader().setDefaultSectionSize(40)
         hh = self.tabla.horizontalHeader()
         hh.setHighlightSections(False)
         hh.setSectionResizeMode(QHeaderView.Interactive)
@@ -391,12 +406,19 @@ class MainWindow(QMainWindow):
         self.accion_elegir.triggered.connect(self._elegir_version)
         self.addAction(self.accion_elegir)
 
-        self.vacio = QLabel(
-            "Pega el enlace de una playlist o álbum público de Spotify y pulsa <b>Convertir</b>,<br>"
-            "o arrastra aquí un enlace, un .txt con una canción por línea o un .csv (Exportify o de esta app).<br>"
-            "También puedes pegar una lista de canciones en «Lista de texto».",
-            objectName="empty", alignment=Qt.AlignCenter,
-        )
+        self.vacio = QFrame(objectName="emptyPanel")
+        panel = QVBoxLayout(self.vacio)
+        panel.setSpacing(10)
+        panel.addStretch()
+        panel.addWidget(Vinilo(), 2)
+        self.titulo_vacio = QLabel(objectName="emptyTitle", alignment=Qt.AlignCenter)
+        panel.addWidget(self.titulo_vacio)
+        self.guia_vacio = QLabel(objectName="empty", alignment=Qt.AlignCenter)
+        panel.addWidget(self.guia_vacio)
+        self.btn_importar = QPushButton("Abrir archivo CSV")
+        self.btn_importar.clicked.connect(lambda: self._abrir_csv())
+        panel.addWidget(self.btn_importar, 0, Qt.AlignHCenter)
+        panel.addStretch()
         self.stack_tabla = QStackedWidget()
         self.stack_tabla.addWidget(self.vacio)
         self.stack_tabla.addWidget(self.tabla)
@@ -425,15 +447,15 @@ class MainWindow(QMainWindow):
         self.btn_descargar = QPushButton("⬇  Descargar audio")
         self.btn_descargar.setToolTip("Descarga el audio de las canciones con enlace a una carpeta")
         self.btn_descargar.clicked.connect(lambda: self._descargar())
-        self.btn_log = QPushButton("Log", objectName="ghost", checkable=True)
+        self.btn_log = QPushButton("Registro", objectName="ghost", checkable=True)
         self.btn_log.toggled.connect(self._on_log)
 
         h = QHBoxLayout()
-        h.addStretch(1)
         h.addWidget(self.btn_log)
+        h.addWidget(self.btn_exportar)
+        h.addStretch(1)
         h.addWidget(self.btn_reintentar)
         h.addWidget(self.btn_copiar)
-        h.addWidget(self.btn_exportar)
         h.addWidget(self.btn_descargar)
         return h
 
@@ -476,7 +498,7 @@ class MainWindow(QMainWindow):
             self.url.setProperty("state", "" if not txt else "valid" if src else "invalid")
             repolish(self.url)
             self.lbl_ayuda.setText(
-                "" if not txt else f"{'Playlist' if src.kind == 'playlist' else 'Álbum'} detectado" if src
+                "" if not txt else ("Playlist detectada" if src.kind == "playlist" else "Álbum detectado") if src
                 else "Enlace no reconocido"
             )
             ok = src is not None
@@ -512,14 +534,22 @@ class MainWindow(QMainWindow):
             self.tabla.setColumnHidden(TrackTableModel.COL_AUDIO, sin_audio)
         con_enlace = any(t.youtube_url for t in self.model.tracks)
         libre = not self.ocupado
+        for control in (self.filtro_texto, self.filtro_estado, self.btn_copiar, self.btn_descargar):
+            control.setVisible(hay)
+        reintentables = c[Status.FAILED] + c[Status.PENDING] > 0 and c[Status.PENDING] != len(self.model.tracks)
+        self.btn_reintentar.setVisible(libre and reintentables)
+        self.btn_importar.setVisible(libre)
+        if not hay:
+            self.titulo_vacio.setText("Arrastra tu lista aquí" if libre else "Preparando tu lista…")
+            self.guia_vacio.setText("Suelta un enlace de Spotify o un archivo TXT o CSV." if libre
+                                    else "Las canciones aparecerán aquí a medida que se carguen.")
         self.btn_copiar.setEnabled(con_enlace and libre)
         self.btn_exportar.setEnabled(libre)
         for a in self.acciones_exportar:
             a.setEnabled(hay)
         self.btn_recientes.setEnabled(libre)
         self.btn_descargar.setEnabled(con_enlace and libre)
-        self.btn_reintentar.setEnabled(libre and c[Status.FAILED] + c[Status.PENDING] > 0
-                                       and c[Status.PENDING] != len(self.model.tracks))
+        self.btn_reintentar.setEnabled(libre and reintentables)
         self.btn_revisar.setVisible(c[Status.DOUBTFUL] > 0)
         self.btn_revisar.setEnabled(libre)
         self.accion_elegir.setEnabled(libre and hay)
@@ -527,7 +557,7 @@ class MainWindow(QMainWindow):
     def _set_ocupado(self, ocupado: bool):
         # Mientras hay trabajo, Convertir se desactiva y se cancela con el botón junto a la barra (o Esc)
         self.btn_convertir.setEnabled(not ocupado)
-        for w in (self.seg_enlace, self.seg_texto, self.url, self.texto):
+        for w in (self.seg_enlace, self.seg_texto, self.url, self.texto, self.btn_pegar):
             w.setEnabled(not ocupado)
         self.barra.setVisible(ocupado)
         self.btn_cancelar.setVisible(ocupado)
@@ -552,7 +582,7 @@ class MainWindow(QMainWindow):
         self.log_view.appendPlainText(msg.rstrip())
 
     def _set_errores_log(self, n: int):
-        self.btn_log.setText(f"Log ({n})" if n else "Log")
+        self.btn_log.setText(f"Registro ({n})" if n else "Registro")
         self.btn_log.setToolTip(f"{plural(n, 'error', 'errores')} en la última operación" if n else "")
 
     def _on_log(self, visible: bool):
@@ -582,8 +612,9 @@ class MainWindow(QMainWindow):
     # Arrastrar y soltar / portapapeles ───────────────────────────────────────
 
     def _resaltar_entrada(self, si: bool):
-        self.tarjeta_entrada.setProperty("drop", si)
-        repolish(self.tarjeta_entrada)
+        for panel in (self.tarjeta_entrada, self.vacio):
+            panel.setProperty("drop", si)
+            repolish(panel)
 
     def dragEnterEvent(self, event):
         if not self.ocupado and contenido_drop(event.mimeData()):
