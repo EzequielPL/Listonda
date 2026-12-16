@@ -9,20 +9,10 @@ from PySide6.QtWidgets import (
 )
 
 from ..download import CARPETA_QUITADAS, FORMATOS_AUDIO
-from ..manifiesto import claves_unicas, leer_manifiesto
+from ..manifiesto import contar_quitadas, leer_manifiesto
 from ..models import Track
 from ..paths import safe_filename
 from .constantes import plural
-
-
-def contar_quitadas(folder: Path, tracks: list[Track]) -> int:
-    """Canciones del manifiesto de `folder` (con su archivo aún ahí) que ya no están en `tracks`."""
-    manifiesto = leer_manifiesto(folder)
-    if not manifiesto:
-        return 0
-    en_lista = set(claves_unicas(tracks))
-    return sum(1 for clave, e in manifiesto["canciones"].items()
-               if clave not in en_lista and (Path(folder) / e["archivo"]).exists())
 
 
 class DialogoDescarga(QDialog):

@@ -14,10 +14,10 @@ from PySide6.QtWidgets import (
 )
 
 from .. import actualizar, youtube
-from ..export import FORMATOS, IMPORTABLES, default_name, export, from_csv, to_txt, unique_path
+from ..download import calcular_eta, texto_restante  # noqa: F401  (texto_restante: reexportado)
+from ..export import FORMATOS, IMPORTABLES, default_name, export, from_csv, ruta_autoguardado, to_txt  # noqa: F401
 from ..manifiesto import ARCHIVO_MANIFIESTO, leer_manifiesto
 from ..models import Status
-from ..paths import safe_filename
 from ..spotify import parse_source, parse_text_list
 from .ajustes import Ajustes
 from .constantes import CACHE_PATH, ICON_PATH, plural
@@ -57,31 +57,9 @@ def atajo(secuencia) -> str:
     return QKeySequence(secuencia).toString(QKeySequence.NativeText)
 
 
-def texto_restante(segundos: float) -> str:
-    """Estimación legible del tiempo que falta: 'quedan ~2 min'."""
-    if segundos < 45:
-        return "queda menos de 1 min"
-    minutos = round(segundos / 60)
-    if minutos < 60:
-        return "queda ~1 min" if minutos == 1 else f"quedan ~{minutos} min"
-    h, m = divmod(minutos, 60)
-    return f"quedan ~{h} h {m:02d} min"
-
-
 def nombre_corto(t) -> str:
     """'Artista – Título' para la línea de progreso."""
     return f"{t.artist} – {t.title}" if t.artists else t.title
-
-
-def ruta_autoguardado(carpeta: Path, nombre_lista: str) -> Path:
-    """
-    .txt del auto-guardado. Con nombre de lista se sobrescribe el de la conversión
-    anterior de esa misma lista (no se acumulan «(2)», «(3)»…); sin nombre, el
-    archivo lleva la fecha y unique_path solo evita choques en el mismo segundo.
-    """
-    if safe_filename(nombre_lista):
-        return carpeta / default_name("txt", nombre_lista)
-    return unique_path(carpeta / default_name("txt"))
 
 
 def contenido_drop(mime: QMimeData) -> tuple[str, str] | None:
@@ -763,13 +741,11 @@ class MainWindow(QMainWindow):
             return
         n = min(self._hechas + 1, self._total)
         texto = f"{self._verbo} {n}/{self._total} · {self._en_curso}"
-        if self._verbo == "Descargando" and self._duraciones:
-            # Media de las canciones ya descargadas × las que faltan, menos lo que lleva la actual
-            media = sum(self._duraciones) / len(self._duraciones)
-            restante = media * (self._total - self._hechas)
-            if self._audio_actual is not None:
-                restante -= min(media, time.monotonic() - self._t_inicio)
-            texto += f" · {texto_restante(max(0.0, restante))}"
+        if self._verbo == "Descargando":
+            en_curso = time.monotonic() - self._t_inicio if self._audio_actual is not None else None
+            restante = calcular_eta(self._duraciones, self._total, self._hechas, en_curso)
+            if restante is not None:
+                texto += f" · {texto_restante(restante)}"
         self.lbl_fase.setText(texto)
 
     def _on_track_actualizado(self, row: int, t):

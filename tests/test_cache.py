@@ -122,3 +122,56 @@ def test_recordar_eleccion_no_usa_yt_dlp(tmp_path, monkeypatch):
     monkeypatch.setattr("yt_dlp.YoutubeDL", prohibido)
     recordar_eleccion(tmp_path / "c.json", Track("A", youtube_url="https://youtu.be/x"))
     assert youtube.cache_key(Track("A")) in json.loads((tmp_path / "c.json").read_text(encoding="utf-8"))
+
+
+# ── Robustez con varios procesos (caché que no se puede leer) ────────────────
+
+def _caché_grande(path):
+    datos = {f"artista {i}|titulo {i}|200": {"url": f"u{i}", "title": "t", "score": 0.9} for i in range(50)}
+    path.write_text(json.dumps(datos), encoding="utf-8")
+    return datos
+
+
+def test_save_cache_no_borra_si_la_cache_no_se_puede_leer(tmp_path, monkeypatch):
+    # En Windows la lectura falla mientras otro proceso reemplaza el archivo:
+    # antes se trataba como vacía y se escribían solo las entradas nuevas
+    ruta = tmp_path / "cache.json"
+    original = _caché_grande(ruta)
+    m = YouTubeMatcher.__new__(YouTubeMatcher)
+    m.cache_path, m._cache, m._cambios = ruta, {"nueva|x|1": {"url": "n"}}, {"nueva|x|1": 1.0}
+    monkeypatch.setattr(youtube.time, "sleep", lambda _s: None)
+    real_read = type(ruta).read_text
+    monkeypatch.setattr(type(ruta), "read_text", lambda self, *a, **k: (_ for _ in ()).throw(PermissionError("en uso")))
+    m.save_cache()
+    monkeypatch.setattr(type(ruta), "read_text", real_read)
+    assert json.loads(ruta.read_text(encoding="utf-8")) == original   # intacta
+    assert m._cambios                                                 # se reintentará
+    m.save_cache()
+    datos = json.loads(ruta.read_text(encoding="utf-8"))
+    assert len(datos) == 51 and datos["nueva|x|1"] == {"url": "n"}
+
+
+def test_recordar_eleccion_no_borra_si_la_cache_no_se_puede_leer(tmp_path, monkeypatch):
+    ruta = tmp_path / "cache.json"
+    original = _caché_grande(ruta)
+    monkeypatch.setattr(youtube.time, "sleep", lambda _s: None)
+    monkeypatch.setattr(type(ruta), "read_text", lambda self, *a, **k: (_ for _ in ()).throw(PermissionError("en uso")))
+    recordar_eleccion(ruta, Track("B", ["A"], youtube_url="https://www.youtube.com/watch?v=aaaaaaaaaaa"))
+    monkeypatch.undo()
+    assert json.loads(ruta.read_text(encoding="utf-8")) == original
+
+
+def test_cache_corrupta_se_aparta_y_se_empieza_de_cero(tmp_path, monkeypatch):
+    ruta = tmp_path / "cache.json"
+    ruta.write_text("{esto no es json", encoding="utf-8")
+    monkeypatch.setattr(youtube.time, "sleep", lambda _s: None)
+    recordar_eleccion(ruta, Track("B", ["A"], youtube_url="https://www.youtube.com/watch?v=aaaaaaaaaaa"))
+    assert list(tmp_path.glob("cache.json.corrupta-*"))
+    assert json.loads(ruta.read_text(encoding="utf-8"))[cache_key(Track("B", ["A"]))]["manual"] is True
+
+
+def test_escritura_usa_temporal_propio_y_no_deja_restos(tmp_path):
+    ruta = tmp_path / "cache.json"
+    youtube._escribir_cache(ruta, {"a": {"url": "x"}})
+    assert json.loads(ruta.read_text(encoding="utf-8")) == {"a": {"url": "x"}}
+    assert not list(tmp_path.glob("*.tmp"))

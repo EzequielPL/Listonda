@@ -11,6 +11,7 @@ candidatos ("cands") y, si el usuario eligió otro vídeo a mano, "manual": True
 
 
 import json
+import os
 import re
 import threading
 import time
@@ -31,6 +32,20 @@ PALABRAS_SOSPECHOSAS = [
 # Suelen ser la canción correcta, pero se prefiere el audio oficial
 PALABRAS_LEVES = ["lyrics", "lyric", "letra", "visualizer"]
 
+# Enlace de un vídeo: youtube.com/watch?v=…, youtube.com/shorts/… o youtu.be/…
+RE_YOUTUBE = re.compile(r"(?:youtube\.com/(?:watch\?(?:.*&)?v=|shorts/)|youtu\.be/)([\w-]{11})")
+
+
+def youtube_id(texto: str) -> str | None:
+    """Id (11 caracteres) del vídeo de YouTube que contiene `texto`, o None si no es un enlace de YouTube."""
+    m = RE_YOUTUBE.search(texto or "")
+    return m.group(1) if m else None
+
+
+def url_youtube(video_id: str) -> str:
+    """Forma canónica del enlace de un vídeo: https://www.youtube.com/watch?v=<id>."""
+    return f"https://www.youtube.com/watch?v={video_id}"
+
 
 @dataclass
 class Candidate:
@@ -42,7 +57,7 @@ class Candidate:
 
     @property
     def url(self) -> str:
-        return f"https://www.youtube.com/watch?v={self.id}"
+        return url_youtube(self.id)
 
 
 def normalizar(texto: str) -> str:
@@ -100,13 +115,58 @@ def _leer_cache(cache_path: Path | None) -> dict[str, dict]:
     return datos if isinstance(datos, dict) else {}
 
 
+class CacheIlegible(Exception):
+    """La caché existe pero no se pudo leer (p. ej. otro proceso la está reemplazando)."""
+
+
+def _leer_cache_para_escribir(cache_path: Path) -> dict[str, dict]:
+    """
+    Como _leer_cache, pero para leer-modificar-escribir: nunca hay que escribir
+    encima de una caché que existe y no se pudo leer, porque se perderían todas
+    sus entradas. Reintenta (en Windows la lectura falla mientras otro proceso
+    hace el replace); si sigue sin poder leerla lanza CacheIlegible. Un JSON
+    corrupto de verdad se aparta como «.corrupta» y se empieza de cero.
+    """
+    if not cache_path.exists():
+        return {}
+    corrupta = False
+    for espera in (0, 0.05, 0.2, 0.5):
+        if espera:
+            time.sleep(espera)
+        try:
+            datos = json.loads(cache_path.read_text(encoding="utf-8"))
+            return datos if isinstance(datos, dict) else {}
+        except FileNotFoundError:
+            return {}
+        except ValueError:
+            corrupta = True    # puede ser una lectura a medias: reintentar
+        except OSError:
+            corrupta = False
+    if corrupta:
+        try:
+            cache_path.replace(cache_path.with_name(f"{cache_path.name}.corrupta-{int(time.time())}"))
+        except OSError:
+            raise CacheIlegible(str(cache_path))
+        return {}
+    raise CacheIlegible(str(cache_path))
+
+
 def _escribir_cache(cache_path: Path, datos: dict) -> None:
     """Escritura atómica: un cierre a medias no deja el JSON corrupto."""
     try:
         cache_path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = cache_path.with_name(cache_path.name + ".tmp")
+        # Temporal propio de cada proceso/hilo: dos escrituras a la vez no se pisan
+        tmp = cache_path.with_name(f"{cache_path.name}.{os.getpid()}-{threading.get_ident()}.tmp")
         tmp.write_text(json.dumps(datos, ensure_ascii=False), encoding="utf-8")
-        tmp.replace(cache_path)
+        for espera in (0, 0.05, 0.2, 0.5):
+            if espera:
+                time.sleep(espera)
+            try:
+                tmp.replace(cache_path)
+                return
+            except PermissionError:   # Windows: otro proceso la tiene abierta
+                continue
+        tmp.unlink(missing_ok=True)
     except OSError:
         pass
 
@@ -117,7 +177,10 @@ def recordar_eleccion(cache_path: Path, track: Track) -> None:
     de modo que las búsquedas siguientes lo respeten (Status.MANUAL).
     Si track.youtube_url está vacío, quita la marca manual. No usa yt-dlp.
     """
-    datos = _leer_cache(cache_path)
+    try:
+        datos = _leer_cache_para_escribir(cache_path)
+    except CacheIlegible:
+        return   # mejor no recordar esta elección que borrar toda la caché
     key = cache_key(track)
     entrada = dict(datos.get(key) or {})
     if track.youtube_url:
@@ -288,7 +351,10 @@ class YouTubeMatcher:
         """
         if not self.cache_path or not self._cambios:
             return
-        datos = _leer_cache(self.cache_path)
+        try:
+            datos = _leer_cache_para_escribir(self.cache_path)
+        except CacheIlegible:
+            return   # se conservan los cambios: se guardarán en el próximo save_cache
         for key, cuando in self._cambios.items():
             en_disco = datos.get(key) or {}
             if en_disco.get("manual") and (en_disco.get("t") or 0) > cuando:

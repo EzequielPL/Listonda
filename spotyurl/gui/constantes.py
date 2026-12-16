@@ -1,14 +1,13 @@
 """Constantes de la interfaz gráfica (hoja: no importa otros módulos de gui)."""
 
-import re
 from pathlib import Path
 
 from ..models import Status
 from ..paths import cache_path
+from ..youtube import RE_YOUTUBE  # noqa: F401  (reexportado: vive en el núcleo)
 
 CACHE_PATH = cache_path()
 ICON_PATH = Path(__file__).resolve().parent.parent / "assets" / "icon.svg"
-RE_YOUTUBE = re.compile(r"(?:youtube\.com/(?:watch\?(?:.*&)?v=|shorts/)|youtu\.be/)([\w-]{11})")
 
 # Texto del estado en la interfaz (Status.FAILED vale "sin match" en el núcleo)
 ETIQUETA_ESTADO = {s: s.value for s in Status} | {Status.FAILED: "sin enlace"}

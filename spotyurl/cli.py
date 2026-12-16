@@ -161,8 +161,12 @@ def main(argv: list[str] | None = None) -> int:
 
     copiar = None
     if not args.no_clipboard:
-        import pyperclip
-        copiar = pyperclip.copy
+        try:
+            import pyperclip
+            copiar = pyperclip.copy
+        except ImportError:   # instalado sin el extra [cli]
+            print("pyperclip no está instalado: los enlaces no se copiarán al portapapeles "
+                  "(pip install pyperclip o usa --no-clipboard).")
 
     matcher = YouTubeMatcher(cache_path=cache_path())
     args.out.mkdir(parents=True, exist_ok=True)

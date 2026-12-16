@@ -82,6 +82,16 @@ def leer_manifiesto(folder: Path) -> dict | None:
     return manifiesto
 
 
+def contar_quitadas(folder: Path, tracks: list[Track]) -> int:
+    """Canciones del manifiesto de `folder` (con su archivo aún ahí) que ya no están en `tracks`."""
+    manifiesto = leer_manifiesto(folder)
+    if not manifiesto:
+        return 0
+    en_lista = set(claves_unicas(tracks))
+    return sum(1 for clave, e in manifiesto["canciones"].items()
+               if clave not in en_lista and (Path(folder) / e["archivo"]).exists())
+
+
 def _ocultar(ruta: Path) -> None:
     """En Windows marca el archivo como oculto (en macOS/Linux ya lo es por empezar por '.')."""
     if sys.platform != "win32":

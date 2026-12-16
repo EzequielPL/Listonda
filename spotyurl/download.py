@@ -83,6 +83,37 @@ class DownloadResult:
     failed: list[tuple[Track, str]] = field(default_factory=list)   # (track, motivo)
     renamed: list[tuple[str, str]] = field(default_factory=list)    # (archivo antes, después)
     removed: list[str] = field(default_factory=list)   # archivos de canciones que ya no están en la lista
+    m3u8: Path | None = None   # lista <nombre>.m3u8 escrita en la carpeta (None si no se escribió)
+
+
+# ── Tiempo restante ─────────────────────────────────────────────────────────
+
+def calcular_eta(duraciones: list[float], total: int, hechas: int,
+                 en_curso: float | None = None) -> float | None:
+    """
+    Segundos que faltan para terminar la descarga: media de lo que tardaron las
+    canciones ya descargadas (`duraciones`, en s) × las que faltan (total - hechas),
+    menos lo que lleva la canción en curso (`en_curso` s, como mucho una media).
+    None si aún no hay ninguna medida. Nunca negativo.
+    """
+    if not duraciones:
+        return None
+    media = sum(duraciones) / len(duraciones)
+    restante = media * (total - hechas)
+    if en_curso is not None:
+        restante -= min(media, en_curso)
+    return max(0.0, restante)
+
+
+def texto_restante(segundos: float) -> str:
+    """Estimación legible del tiempo que falta: 'quedan ~2 min'."""
+    if segundos < 45:
+        return "queda menos de 1 min"
+    minutos = round(segundos / 60)
+    if minutos < 60:
+        return "queda ~1 min" if minutos == 1 else f"quedan ~{minutos} min"
+    h, m = divmod(minutos, 60)
+    return f"quedan ~{h} h {m:02d} min"
 
 
 @lru_cache(maxsize=1)
@@ -695,7 +726,7 @@ def download_tracks(
             entradas = [(tracks[i], canciones[claves[i]]["archivo"]) for i in sorted(actuales)
                         if actuales[i] in existentes and claves[i] in canciones]
             try:
-                escribir_m3u8(folder, nombre, entradas)
+                result.m3u8 = escribir_m3u8(folder, nombre, entradas)
             except OSError as e:
                 log(f"   No se pudo escribir la lista .m3u8: {_mensaje_corto(e)}")
     return result

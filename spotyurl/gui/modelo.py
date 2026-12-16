@@ -10,7 +10,8 @@ from ..download import (
     ESTADO_OK, ESTADOS_AUDIO,
 )
 from ..models import Status, Track, fmt_duration
-from .constantes import ETIQUETA_ESTADO, RE_YOUTUBE
+from ..youtube import url_youtube, youtube_id
+from .constantes import ETIQUETA_ESTADO
 from .tema import colores_estado
 
 
@@ -133,11 +134,11 @@ class TrackTableModel(QAbstractTableModel):
         if not value:
             t.youtube_url, t.youtube_title, t.score, t.status = "", "", None, Status.FAILED
         else:
-            m = RE_YOUTUBE.search(value)
-            if not m:
+            video_id = youtube_id(value)
+            if not video_id:
                 self.enlace_rechazado.emit(value)
                 return False
-            url = f"https://www.youtube.com/watch?v={m.group(1)}"
+            url = url_youtube(video_id)
             # Si es uno de los candidatos ya conocidos, se conserva su título y puntuación
             cand = next((c for c in t.candidates if c.url == url), None)
             t.youtube_url = url

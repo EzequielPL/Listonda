@@ -70,6 +70,19 @@ Spoty_to_you-rl/bin/python -m pip install -r requirements.txt
 Spoty_to_you-rl/bin/python -m playwright install chromium
 ```
 
+#### Instalación como paquete (extras)
+
+`requirements.txt` instala todo (es lo que usan los instaladores). Si prefieres instalar el paquete con `pip`, el núcleo (Spotify, búsqueda, descarga, exportar) va sin interfaz y la interfaz y el portapapeles son opcionales:
+
+| Comando | Qué instala |
+|---|---|
+| `pip install .` | Solo el núcleo: yt-dlp, imageio-ffmpeg, mutagen, playwright (lo que usa la versión web) |
+| `pip install ".[gui]"` | + PySide6, para `spotyurl-gui` |
+| `pip install ".[cli]"` | + pyperclip, para que `spotyurl` copie cada enlace (sin él, la CLI avisa y sigue) |
+| `pip install ".[all]"` | Todo lo anterior |
+
+Después, igual: `python -m playwright install chromium`.
+
 > **Linux:** para el portapapeles de la CLI necesitas `xclip` o `xsel` (`sudo apt install xclip`).
 
 **ffmpeg:** no hay que instalarlo aparte. Viene con el paquete `imageio-ffmpeg` (en `requirements.txt`) y es el que convierte a `.mp3`/`.m4a`. Si tienes ffmpeg instalado en el sistema (`winget install ffmpeg` / `brew install ffmpeg`), se usa ese.

@@ -47,6 +47,18 @@ def unique_path(path: Path) -> Path:
         n += 1
 
 
+def ruta_autoguardado(carpeta: Path, nombre_lista: str) -> Path:
+    """
+    .txt del auto-guardado. Con nombre de lista se sobrescribe el de la conversión
+    anterior de esa misma lista (no se acumulan «(2)», «(3)»…); sin nombre, el
+    archivo lleva la fecha y unique_path solo evita choques en el mismo segundo.
+    """
+    carpeta = Path(carpeta)
+    if safe_filename(nombre_lista):
+        return carpeta / default_name("txt", nombre_lista)
+    return unique_path(carpeta / default_name("txt"))
+
+
 def to_txt(tracks: list[Track], path: Path) -> int:
     """Un enlace por línea. Devuelve cuántos se escribieron."""
     urls = [t.youtube_url for t in tracks if t.youtube_url]
