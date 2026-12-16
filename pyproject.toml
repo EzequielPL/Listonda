@@ -1,6 +1,6 @@
 [project]
 name = "spotyurl"
-version = "2.0.0"
+dynamic = ["version"]
 description = "Convierte playlists y álbumes públicos de Spotify en enlaces de YouTube"
 readme = "README.md"
 license = { text = "MIT" }
@@ -29,6 +29,9 @@ spotyurl-gui = "spotyurl.gui:main"
 [build-system]
 requires = ["setuptools>=69"]
 build-backend = "setuptools.build_meta"
+
+[tool.setuptools.dynamic]
+version = {attr = "spotyurl.__version__"}
 
 [tool.setuptools.packages.find]
 include = ["spotyurl*"]

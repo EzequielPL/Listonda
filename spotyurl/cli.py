@@ -135,7 +135,7 @@ def main(argv: list[str] | None = None) -> int:
             print("El enlace no es una playlist ni un álbum de Spotify.")
             return 1
         try:
-            tracks = fetch_tracks(url, ScrapeConfig(headless=not args.show_browser),
+            tracks = fetch_tracks(url, ScrapeConfig(headless=not args.show_browser, exigir_total=args.move_removed),
                                   on_log=print, on_name=nombres.append)
         except SpotifyError as e:
             print(f"\n{e}")
@@ -194,6 +194,7 @@ def main(argv: list[str] | None = None) -> int:
                     time.sleep(args.pause)
     except KeyboardInterrupt:
         print("\nInterrumpido: se guardan los enlaces obtenidos hasta ahora.")
+        return 130  # El bloque finally guarda los enlaces, sin iniciar una descarga parcial.
     finally:
         matcher.save_cache()
         n = to_txt(tracks, ruta)

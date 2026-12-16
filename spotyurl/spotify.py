@@ -42,6 +42,7 @@ class ScrapeConfig:
     end_rounds: int = 8          # vueltas sin canciones nuevas antes de parar
     end_rounds_bottom: int = 3   # ídem, pero ya al final del scroll
     timeout_ms: int = 40_000
+    exigir_total: bool = False
 
 
 @dataclass
@@ -81,8 +82,20 @@ def parse_text_list(text: str) -> list[Track]:
     return tracks
 
 
+_JS_TOTAL = r"""
+(sel) => {
+    const grid = document.querySelector(sel)?.closest('[aria-rowcount]');
+    const total = Number(grid?.getAttribute('aria-rowcount'));
+    if (!Number.isInteger(total) || total <= 0) return null;
+    // ARIA cuenta también la fila de encabezados.
+    return total - (grid.querySelector('[role="columnheader"]') ? 1 : 0);
+}
+"""
+
 _JS_LEER_FILAS = r"""
-(sel) => [...document.querySelectorAll(sel)].map(row => {
+(sel) => {
+    const scope = document.querySelector(sel)?.closest('[aria-rowcount]') || document;
+    return [...scope.querySelectorAll(sel)].filter(row => !row.querySelector('[role="columnheader"]')).map(row => {
     const wrap = row.closest('[aria-rowindex]');
     const idx = wrap ? parseInt(wrap.getAttribute('aria-rowindex'), 10) || 0 : 0;
 
@@ -113,7 +126,8 @@ _JS_LEER_FILAS = r"""
         album: albumA ? albumA.innerText.trim() : '',
         id: m ? m[1] : '',
     };
-})
+    });
+}
 """
 
 _JS_NOMBRE = r"""
@@ -143,11 +157,26 @@ _JS_CONTENEDOR_SCROLL = r"""
 
 _JS_SCROLL = r"""
 ([el, paso]) => {
+    const antes = el.scrollTop;
+    const alFinal = antes + el.clientHeight >= el.scrollHeight - 4;
     el.scrollBy(0, paso);
-    window.scrollBy(0, paso);
-    return el.scrollTop + el.clientHeight >= el.scrollHeight - 4;
+    return [alFinal, el.scrollTop > antes];
 }
 """
+
+
+def _problema_lista(orden: dict[str, int], total: int | None, al_final: bool) -> str:
+    if not orden:
+        return "No se pudieron leer las canciones."
+    if total is not None and len(orden) != total:
+        return f"Spotify indicó {total} canciones y se leyeron {len(orden)}."
+    indices = [pos for clave, pos in orden.items() if clave.startswith("#")]
+    if indices and (len(indices) != len(orden) or min(indices) > 2
+                    or max(indices) - min(indices) + 1 != len(indices)):
+        return "Hay posiciones sin leer en la lista de Spotify."
+    if not al_final and total is None:
+        return "La carga se detuvo antes de llegar al final de la lista."
+    return ""
 
 
 def fetch_tracks(
@@ -157,14 +186,16 @@ def fetch_tracks(
     on_log: Callable[[str], None] | None = None,
     on_name: Callable[[str], None] | None = None,
     cancel: threading.Event | None = None,
+    on_verified: Callable[[int], None] | None = None,
 ) -> list[Track]:
     """
     Abre la playlist/álbum, hace scroll progresivo (la lista está virtualizada)
     y devuelve las canciones en orden. on_track se llama con cada canción nueva;
     on_name, con el nombre de la playlist/álbum si se puede leer de la página.
-    Lanza SpotifyError si no se encuentran filas.
+    Lanza SpotifyError si se detectan filas sin leer tras un segundo recorrido.
+    on_verified recibe el total solo si coincide con el indicado por Spotify.
     """
-    from playwright.sync_api import TimeoutError as PWTimeout, sync_playwright
+    from playwright.sync_api import Error as PWError, TimeoutError as PWTimeout, sync_playwright
 
     cfg = cfg or ScrapeConfig()
     cancel = cancel or threading.Event()
@@ -176,6 +207,7 @@ def fetch_tracks(
 
     vistos: dict[str, Track] = {}
     orden: dict[str, int] = {}
+    emitidas: set[str] = set()
 
     log(f"Abriendo {source.url}")
     with sync_playwright() as p:
@@ -187,7 +219,18 @@ def fetch_tracks(
                 viewport={"width": 1280, "height": 800},
             )
             page = ctx.new_page()
-            page.goto(source.url, wait_until="domcontentloaded", timeout=cfg.timeout_ms)
+            for intento in range(2):
+                try:
+                    page.goto(source.url, wait_until="domcontentloaded", timeout=cfg.timeout_ms)
+                    break
+                except PWError as exc:
+                    if cancel.is_set():
+                        return []
+                    if intento or not (isinstance(exc, PWTimeout) or "net::ERR_" in str(exc)):
+                        raise SpotifyError("No se pudo abrir Spotify. Comprueba tu conexión y vuelve a intentarlo.") from exc
+                    log("No se pudo conectar con Spotify. Reintentando…")
+                    if cancel.wait(1):
+                        return []
 
             selector = None
             for sel in SELECTORES_FILA:
@@ -222,6 +265,8 @@ def fetch_tracks(
                 pass
 
             contenedor = page.evaluate_handle(_JS_CONTENEDOR_SCROLL, selector)
+            total = page.evaluate(_JS_TOTAL, selector)
+            reintento = False
 
             sin_nuevas = 0
             vuelta = 0
@@ -233,6 +278,12 @@ def fetch_tracks(
                     # aria-rowindex identifica la posición: conserva canciones repetidas
                     clave = f"#{fila['idx']}" if fila["idx"] else f"{fila['id']}|{fila['title']}"
                     if clave in vistos:
+                        anterior = vistos[clave]
+                        if anterior.spotify_id and fila["id"] and anterior.spotify_id != fila["id"]:
+                            raise SpotifyError("La lista cambió durante la lectura. Vuelve a intentarlo.")
+                        if anterior.title == fila["title"]:
+                            anterior.spotify_id = anterior.spotify_id or fila["id"]
+                            anterior.artists = anterior.artists or fila["artists"]
                         continue
                     track = Track(
                         title=fila["title"],
@@ -245,15 +296,53 @@ def fetch_tracks(
                     vistos[clave] = track
                     orden[clave] = fila["idx"] or (10_000_000 + len(orden))
                     nuevas += 1
-                    if on_track:
+                    if on_track and clave not in emitidas:
+                        emitidas.add(clave)
                         on_track(track)
 
                 vuelta += 1
                 sin_nuevas = 0 if nuevas else sin_nuevas + 1
                 log(f"Vuelta {vuelta:>3} │ únicas: {len(vistos):>4} │ nuevas: {nuevas:>3}")
 
-                al_final = page.evaluate(_JS_SCROLL, [contenedor, cfg.scroll_step])
-                if sin_nuevas >= cfg.end_rounds or (al_final and sin_nuevas >= cfg.end_rounds_bottom):
+                al_final, avanzo = page.evaluate(_JS_SCROLL, [contenedor, cfg.scroll_step])
+                if cancel.is_set():
+                    break
+                # Una ventana virtualizada puede conservar las mismas filas varios pasos.
+                # El último desplazamiento aún no se ha leído, incluso si llegó al fondo.
+                # Limitar la espera también si la página sigue añadiendo recomendaciones.
+                en_movimiento = avanzo and total is not None and len(vistos) < total
+                limite = cfg.end_rounds * 2 if en_movimiento else cfg.end_rounds
+                if sin_nuevas >= limite or (al_final and sin_nuevas >= cfg.end_rounds_bottom):
+                    actual = page.evaluate(_JS_TOTAL, selector)
+                    if actual is not None and total is not None and actual != total:
+                        raise SpotifyError("El número de canciones cambió durante la lectura. Vuelve a intentarlo.")
+                    if actual is not None:
+                        total = actual
+                    problema = _problema_lista(orden, total, al_final)
+                    if problema and not reintento:
+                        log(f"{problema} Volviendo a recorrer la lista…")
+                        reintento = True
+                        sin_nuevas = 0
+                        # Reiniciar la lectura para no mezclar posiciones de dos recorridos.
+                        vistos.clear()
+                        orden.clear()
+                        page.evaluate("(el) => { el.scrollTop = 0; window.scrollTo(0, 0); }", contenedor)
+                        cancel.wait(cfg.scroll_pause)
+                        continue
+                    if problema:
+                        raise SpotifyError(f"{problema} No se completó la extracción. Vuelve a intentarlo.")
+                    sin_id = sum(not t.spotify_id for t in vistos.values())
+                    if sin_id:
+                        aviso = f"Canciones sin identificador de Spotify: {sin_id}."
+                        if cfg.exigir_total:
+                            raise SpotifyError(f"{aviso} Repite sin mover canciones a «Quitadas».")
+                        log(aviso)
+                    if total is None:
+                        if cfg.exigir_total:
+                            raise SpotifyError("Spotify no indicó el total. Repite sin mover canciones a «Quitadas».")
+                        log("Spotify no indicó el total. No se pudo verificar la lista completa.")
+                    elif on_verified:
+                        on_verified(total)
                     break
                 cancel.wait(cfg.scroll_pause)
         finally:

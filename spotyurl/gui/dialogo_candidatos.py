@@ -18,11 +18,13 @@ from .workers import CandidatosWorker
 _HILOS_HUERFANOS: set[CandidatosWorker] = set()
 
 
-def esperar_busquedas(ms: int = 3000):
-    """Al salir de la app: cancela y espera las búsquedas de candidatos aún en marcha."""
+def esperar_busquedas() -> bool:
+    """Solicita la cancelación sin bloquear el bucle de eventos de Qt."""
     for w in list(_HILOS_HUERFANOS):
         w.cancel.set()
-        w.wait(ms)
+        if w.wait(0):
+            _HILOS_HUERFANOS.discard(w)
+    return not _HILOS_HUERFANOS
 
 
 def diferencia_duracion(video_s: int | None, spotify_s: int | None) -> str:
@@ -211,5 +213,5 @@ class DialogoCandidatos(QDialog):
             for sig in (w.listos, w.failed):
                 sig.disconnect()
             _HILOS_HUERFANOS.add(w)
-            w.finished.connect(lambda: _HILOS_HUERFANOS.discard(w))
+            w.finished.connect(lambda: _HILOS_HUERFANOS.discard(w), Qt.QueuedConnection)
         super().done(r)

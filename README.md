@@ -175,7 +175,8 @@ Cada carpeta de descargas guarda un manifiesto oculto, **`.spotyurl.json`**, con
 
 - **Solo se descarga lo nuevo.** Las canciones que ya están en la carpeta no se vuelven a descargar aunque la playlist haya cambiado de orden, se hayan quitado filas o se hayan añadido canciones. Tampoco se vuelven a buscar en YouTube: se reutiliza el enlace guardado.
 - **Renumeración.** Si una canción cambia de posición, su archivo se renombra al número nuevo (`03 - …` pasa a `01 - …`) y se actualiza su número de pista. Los intercambios (la 01 pasa a 02 y la 02 a 01) se hacen sin pisar archivos.
-- **Quitadas.** Las canciones que ya no están en la playlist se avisan y se dejan donde están; con `--move-removed` se mueven a la subcarpeta **`Quitadas/`**.
+- **Quitadas.** Por defecto, la app avisa y deja los archivos donde están. Con `--move-removed` los mueve a **`Quitadas/`**. Si Spotify no indica el total o hay canciones sin identificador, desactiva esta opción para continuar sin mover archivos.
+- **Lectura incompleta.** Si faltan posiciones o el total de Spotify no coincide, la app vuelve a recorrer la lista. Si el problema persiste, detiene la sincronización antes de modificar la carpeta.
 - **Carpetas antiguas** (descargadas antes de que existiera el manifiesto): los archivos `NN - Artista - Título` se reconocen por su nombre y se adoptan, renumerándolos si hace falta.
 - Si cancelas, lo ya descargado queda registrado.
 

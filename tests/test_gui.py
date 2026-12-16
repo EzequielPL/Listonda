@@ -18,9 +18,7 @@ from spotyurl.models import Status, Track  # noqa: E402
 ENLACE = "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M"
 
 
-@pytest.fixture(scope="module")
-def app():
-    return QApplication.instance() or QApplication([])
+pytestmark = pytest.mark.usefixtures("limpiar_ventanas")
 
 
 @pytest.fixture
@@ -489,8 +487,9 @@ def test_descargar_seleccionadas_vacia_las_demas(ventana, monkeypatch, tmp_path)
     lanzados = []
     monkeypatch.setattr(ventana, "_lanzar", lambda w, guardar=True: lanzados.append(w))
     ventana.nombre_lista, ventana.origen_lista = "Mi lista", ENLACE
-    ventana.model.set_tracks([Track(title=str(i), status=Status.OK, youtube_url=f"https://youtu.be/{i}")
+    ventana.model.set_tracks([Track(title=str(i), spotify_id=str(i), status=Status.OK, youtube_url=f"https://youtu.be/{i}")
                               for i in range(4)])
+    ventana.total_verificado = len(ventana.model.tracks)
     ventana.model.set_audio(0, "ok", 100.0)
     ventana._descargar([1, 3])
     w = lanzados[0]
@@ -912,6 +911,7 @@ def test_actualizar_descarga_busca_solo_nuevas_y_descarga_en_la_carpeta(ventana,
     # El hilo (ejecutado aquí, sin red): extrae, aplica el manifiesto y busca solo la nueva
     def extraer(url, cfg, on_name=None, **kw):
         on_name("Mi lista")
+        kw["on_verified"](2)
         return [Track(title="A", artists=["X"], spotify_id="A"), Track(title="B", artists=["X"], spotify_id="B")]
 
     monkeypatch.setattr(mod_workers, "fetch_tracks", extraer)
@@ -988,6 +988,8 @@ def test_dialogo_descarga_casilla_quitadas(app, tmp_path):
     assert not d.mover_quitadas()
     d.quitadas.setChecked(True)
     assert d.mover_quitadas()
+    d.bloquear_quitadas()
+    assert not d.mover_quitadas() and not d.quitadas.isEnabled()
     d.nombre.setText("Otra lista")                    # carpeta nueva: sin casilla
     assert not d.quitadas.isVisibleTo(d) and not d.mover_quitadas()
 
@@ -1107,3 +1109,26 @@ def test_abrir_csv_erroneo_avisa(ventana, tmp_path, monkeypatch):
     ventana._abrir_csv(tmp_path / "no_existe.csv")
     assert len(avisos) == 2 and "No se reconocen las columnas" in avisos[0]
     assert [t.title for t in ventana.model.tracks] == ["sigue"]   # la tabla no se toca
+
+
+def test_cierre_espera_hilos_de_candidatos(ventana, monkeypatch):
+    from PySide6.QtGui import QCloseEvent
+    from spotyurl.gui import dialogo_candidatos as candidatos
+
+    class Busqueda:
+        cancel = threading.Event()
+        terminado = False
+
+        def wait(self, ms):
+            assert ms == 0
+            return self.terminado
+
+    hilo = Busqueda()
+    monkeypatch.setattr(candidatos, "_HILOS_HUERFANOS", {hilo})
+    evento = QCloseEvent()
+    ventana.closeEvent(evento)
+    assert not evento.isAccepted() and hilo.cancel.is_set()
+    hilo.terminado = True
+    evento = QCloseEvent()
+    ventana.closeEvent(evento)
+    assert evento.isAccepted() and not candidatos._HILOS_HUERFANOS

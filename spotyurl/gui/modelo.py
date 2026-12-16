@@ -241,8 +241,14 @@ class FiltroTracks(QSortFilterProxyModel):
         self.setSortRole(ROL_ORDEN)   # # y Duración se ordenan como números
 
     def set_filtro(self, texto: str, estados: set[Status] | None):
+        moderno = hasattr(self, "endFilterChange")
+        if moderno:
+            self.beginFilterChange()
         self.texto, self.estados = texto.lower().strip(), estados
-        self.invalidateFilter()
+        if moderno:
+            self.endFilterChange(QSortFilterProxyModel.Direction.Rows)
+        else:  # PySide6 6.8 y 6.9
+            self.invalidateFilter()
 
     def filterAcceptsRow(self, row, parent):
         t = self.sourceModel().tracks[row]

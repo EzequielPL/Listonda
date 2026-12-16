@@ -161,6 +161,7 @@ class MainWindow(QMainWindow):
         self.ultima_carpeta: Path | None = None   # la que abre «Abrir carpeta»
         self.nombre_lista = ""   # nombre de la playlist/álbum ("" en «Lista de texto»)
         self.origen_lista = ""   # enlace de Spotify de la lista de la tabla ("" en texto/.csv)
+        self.total_verificado = None
         self._cerrar_al_terminar = False          # se pidió salir con trabajo en curso
         self._ultimo_autopegado = ""
         # Línea de progreso: fase, total, hechas y canción en curso
@@ -719,6 +720,7 @@ class MainWindow(QMainWindow):
         """Cambia de lista: pone `tracks` en la tabla (vacía si no hay) y su nombre y enlace."""
         self.btn_archivo.setVisible(False)
         self.nombre_lista, self.origen_lista = nombre, origen
+        self.total_verificado = None
         self.filtro_estado.setCurrentIndex(0)   # un filtro de la lista anterior escondería filas
         self.model.set_tracks(tracks or [])
 
@@ -831,12 +833,20 @@ class MainWindow(QMainWindow):
             return
         tracks = self.model.tracks
         n_links = sum(bool(t.youtube_url) for t in tracks)
-        estado = "Cancelado" if cancelado else "Listo"
+        if w.url:
+            self.total_verificado = None if cancelado or w.fallo else w.total_verificado
+        if w.sync_folder is not None and w.mover_quitadas and not cancelado and not w.fallo:
+            if w.total_verificado != len(tracks) or not all(t.spotify_id for t in tracks):
+                mensaje = "No se pudo verificar la lista. Repite sin mover canciones a «Quitadas»."
+                self.lbl_fase.setText(mensaje)
+                self._on_error(mensaje)
+                return
+        estado = "Cancelado" if cancelado else "Error" if w.fallo else "Listo"
         titulo = f"«{self.nombre_lista}» · " if self.nombre_lista else ""
         self.lbl_fase.setText(f"{estado}: {titulo}{n_links} de {plural(len(tracks), 'canción', 'canciones')} con enlace")
-        if w.url and tracks and not w.fallo:
+        if w.url and tracks and not w.fallo and not cancelado:
             self.ajustes.agregar_reciente(w.url, self.nombre_lista, w.sync_folder or "")
-        if guardar and n_links and w.opts["auto_save"] and not cancelado:
+        if guardar and n_links and w.opts["auto_save"] and not cancelado and not w.fallo:
             carpeta = Path(self.ajustes["out_dir"])
             try:
                 carpeta.mkdir(parents=True, exist_ok=True)
@@ -1094,6 +1104,8 @@ class MainWindow(QMainWindow):
             return
         dlg = DialogoDescarga(n, Path(self.ajustes["audio_dir"]), self.nombre_lista or "Lista de canciones",
                               self.ajustes["audio_format"], ffmpeg_disponible(), self, tracks=tracks)
+        if self.origen_lista and (self.total_verificado != len(tracks) or not all(t.spotify_id for t in tracks)):
+            dlg.bloquear_quitadas()
         if not dlg.exec():
             return
         self.ajustes["audio_format"] = dlg.formato_elegido()
@@ -1312,6 +1324,12 @@ class MainWindow(QMainWindow):
                 self.lbl_fase.setText("Cancelando para salir…")
             event.ignore()
             return
+        if not esperar_busquedas():
+            self._cerrar_al_terminar = True
+            self.lbl_fase.setText("Esperando a que termine la búsqueda para salir…")
+            self.setEnabled(False)
+            event.ignore()
+            QTimer.singleShot(100, self.close)
+            return
         self._guardar_estado_ui()
-        esperar_busquedas()   # búsquedas de «Elegir otra versión» de diálogos ya cerrados
         super().closeEvent(event)
