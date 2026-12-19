@@ -110,8 +110,12 @@ class DialogoDescarga(QDialog):
         if not n:
             self.quitadas.setChecked(False)
 
+    def bloquear_quitadas(self):
+        self.quitadas.setEnabled(False)
+        self.quitadas.setToolTip("No se pudo verificar el total o la identidad de todas las canciones de la lista.")
+
     def mover_quitadas(self) -> bool:
-        return self.quitadas.isVisibleTo(self) and self.quitadas.isChecked()
+        return self.quitadas.isEnabled() and self.quitadas.isVisibleTo(self) and self.quitadas.isChecked()
 
     def carpeta(self) -> str:
         return safe_filename(self.nombre.text())

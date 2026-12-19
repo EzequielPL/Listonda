@@ -357,6 +357,25 @@ def test_cli_sync_sin_origen(tmp_path, capsys):
     assert "enlace de Spotify" in capsys.readouterr().out
 
 
+def test_cli_interrupcion_conserva_enlaces_sin_sincronizar(tmp_path, monkeypatch):
+    from unittest.mock import Mock
+    from spotyurl import cli
+
+    enlace = "https://youtu.be/abcdefghijk"
+    lista = [Track(title="A", youtube_url=enlace), Track(title="B")]
+    monkeypatch.setattr(cli, "fetch_tracks", lambda *a, **kw: lista)
+    matcher = Mock()
+    matcher.match.side_effect = KeyboardInterrupt
+    monkeypatch.setattr(cli, "YouTubeMatcher", lambda **kw: matcher)
+    descargar = Mock()
+    monkeypatch.setattr(cli, "_descargar", descargar)
+    guardar_manifiesto(tmp_path, {"origen": "spotify:playlist:abc", "canciones": {}})
+    salida = tmp_path / "enlaces"
+    assert cli.main(["--sync", str(tmp_path), "--move-removed", "--no-clipboard", "-o", str(salida)]) == 130
+    descargar.assert_not_called()
+    assert enlace in next(salida.glob("*.txt")).read_text(encoding="utf-8")
+
+
 def test_cli_csv_descarga_sin_buscar(tmp_path, monkeypatch, capsys, descargas):
     from spotyurl import cli
 

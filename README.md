@@ -1,9 +1,18 @@
-# Spotify → YouTube URL
+# Spotify y Apple Music → YouTube URL
 
-Aplicación de escritorio (y CLI) que extrae **todas** las canciones de una playlist o álbum público de Spotify, busca cada una en YouTube y te da los enlaces: en una tabla revisable, copiados uno a uno al portapapeles (ideal para MediaHuman) y exportables a `.txt`, `.csv` o `.m3u`.
+Aplicación de escritorio (y CLI) que importa las canciones de una playlist o álbum público de Spotify o Apple Music, busca cada una en YouTube y te da los enlaces: en una tabla revisable, copiados uno a uno al portapapeles (ideal para MediaHuman) y exportables a `.txt`, `.csv` o `.m3u`.
 
-> No requiere API key de Spotify ni de YouTube.
-> Usa **Playwright** para recorrer la playlist (cualquier tamaño) y **yt-dlp** para buscar en YouTube.
+> No requiere claves de API. Usa Playwright para Spotify, los metadatos públicos para Apple Music y yt-dlp para buscar en YouTube.
+
+### Apple Music
+
+En Apple Music, abre un álbum o una playlist pública, selecciona **Compartir → Copiar enlace** y pégalo en **Spotify o Apple Music**. También puedes arrastrarlo a la ventana o usar la consola.
+
+```bash
+python -m spotyurl "https://music.apple.com/us/playlist/todays-hits/pl.f4d106fed2bd41149aaacabb233eb5eb" --no-clipboard
+```
+
+La app lee la página pública sin iniciar sesión. Si Apple muestra menos canciones de las que anuncia, la importación se detiene antes de sincronizar. Los enlaces a canciones individuales, las bibliotecas privadas y las listas que requieren iniciar sesión quedan fuera de esta función. El audio descargado procede de YouTube.
 
 ---
 
@@ -26,10 +35,10 @@ Aplicación de escritorio (y CLI) que extrae **todas** las canciones de una play
 ## ¿Cómo funciona?
 
 ```
-Playlist / álbum de Spotify   ─┐
+Spotify o Apple Music            ─┐
 Lista de texto "Artista - Título" ─┤
                                  ▼
-        Playwright abre open.spotify.com y hace scroll
+        Lectura de los metadatos públicos de la lista
         capturando título, artistas, álbum y duración
                                  │
                                  ▼
@@ -101,14 +110,14 @@ O con doble clic (usan el entorno virtual `Spoty_to_you-rl/`; si no existe, te p
 
 En Mac, los atajos usan **Cmd** (Cmd+C copia los enlaces seleccionados, Cmd+E elige otra versión, Cmd+, abre los Ajustes y la tecla de borrar quita filas).
 
-- **Enlace de Spotify**: pega una playlist o un álbum (`/playlist/…`, `/album/…`, `/intl-es/…`, `spotify:playlist:…`). El campo te indica si el enlace es válido.
+- **Spotify o Apple Music**. Para Spotify, pega una playlist o un álbum (`/playlist/…`, `/album/…`, `/intl-es/…`, `spotify:playlist:…`). El campo te indica si el enlace es válido.
 - **Lista de texto**: pega canciones con formato `Artista - Título`, una por línea. Sirve para playlists privadas o cuando Spotify cambia su web.
 - **Tabla**: las canciones aparecen en vivo mientras se extraen y cambian de estado:
   `pendiente → buscando → encontrada / dudosa / sin match / manual`.
   - La columna **Vídeo encontrado** muestra el título del vídeo elegido, para ver de un vistazo si es la canción correcta.
   - Haz clic en una cabecera para **ordenar** (por número, título, artista, duración, estado…).
   - Doble clic en el enlace para **pegar otro** a mano. Doble clic en el resto de la fila para abrir el vídeo.
-  - **Elegir otra versión…** (clic derecho o `Ctrl+E`): lista los vídeos candidatos con su canal, su duración comparada con la de Spotify (p. ej. «+0:05») y su puntuación; el actual va marcado con ●. *Escuchar* lo abre en el navegador y *Usar esta versión* (o doble clic) lo elige. Si no hay candidatos guardados, los busca sin bloquear la ventana.
+  - **Elegir otra versión…** (clic derecho o `Ctrl+E`): lista los vídeos candidatos con su canal, su duración comparada con la original (p. ej. «+0:05») y su puntuación; el actual va marcado con ●. *Escuchar* lo abre en el navegador y *Usar esta versión* (o doble clic) lo elige. Si no hay candidatos guardados, los busca sin bloquear la ventana.
   - Clic derecho: abrir, copiar, buscar a mano en YouTube, **marcar como correcta** (una dudosa que en realidad está bien), reintentar la búsqueda, **descargar solo las seleccionadas** o quitar la fila.
   - Tus correcciones (enlace pegado, versión elegida o «marcar como correcta») se **recuerdan**: si vuelves a convertir la misma lista, esas canciones salen como *manual* con tu elección (requiere la caché de búsquedas activada en *Ajustes*).
   - Filtra por texto o por estado. Los contadores de arriba (*encontradas*, *dudosas*, *sin enlace*) también filtran al pulsarlos; otra pulsación vuelve a *Todas*.
@@ -116,7 +125,7 @@ En Mac, los atajos usan **Cmd** (Cmd+C copia los enlaces seleccionados, Cmd+E el
 - **Reintentar fallidas**, **Copiar todo** y el menú **Archivo**: *Abrir .csv…*, *Exportar* (`.txt`, `.csv`, `.m3u`) y *⟳ Actualizar descarga…*.
 - **Abrir .csv** (menú *Archivo* o arrastrando el `.csv` a la ventana): carga el `.csv` que exporta esta app o el de [Exportify](https://exportify.net) (ver [Importar un .csv](#importar-un-csv-exportify)). Las canciones que ya traen enlace lo conservan; si no trae ninguno (Exportify), se buscan todas en YouTube automáticamente, como en una conversión. Si solo faltan algunas, pulsa **Reintentar fallidas** para buscarlas. El nombre de la lista es el del archivo.
 - **Recientes ▾** (arriba a la derecha): las últimas 10 listas convertidas desde un enlace o descargadas, con su fecha. Pulsar una vuelve a convertirla; las descargadas tienen además *⟳ Actualizar descarga* y *Abrir carpeta*. *Borrar recientes* vacía la lista.
-- **⟳ Actualizar descarga** (menú *Archivo* o *Recientes*): elige una carpeta ya descargada con la app y la [sincroniza](#sincronizar-una-carpeta-de-descargas) con su playlist sin más pasos: vuelve a leer la playlist de Spotify (el enlace está guardado en la carpeta), busca en YouTube **solo las canciones nuevas** y las descarga en esa carpeta con su formato; las que ya estaban se renumeran si han cambiado de posición. Antes pregunta si quieres mover a `Quitadas/` las canciones que ya no están en la lista. Como con el botón *Descargar audio*, las dudosas también se descargan; el resumen final dice cuántas hay para revisar. Si la carpeta no se descargó con la app (o no guarda el enlace), usa *Convertir* + *Descargar audio*.
+- **⟳ Actualizar descarga** (menú *Archivo* o *Recientes*): elige una carpeta ya descargada con la app y la [sincroniza](#sincronizar-una-carpeta-de-descargas) con su playlist sin más pasos: vuelve a leer la lista original (el enlace está guardado en la carpeta), busca en YouTube **solo las canciones nuevas** y las descarga en esa carpeta con su formato; las que ya estaban se renumeran si han cambiado de posición. Antes pregunta si quieres mover a `Quitadas/` las canciones que ya no están en la lista. Como con el botón *Descargar audio*, las dudosas también se descargan; el resumen final dice cuántas hay para revisar. Si la carpeta no se descargó con la app (o no guarda el enlace), usa *Convertir* + *Descargar audio*.
 - El `.txt` de enlaces se guarda en la carpeta **`enlaces/`** del proyecto (se cambia en *Ajustes*) con el **nombre de la playlist o álbum** (p. ej. `Mi playlist.txt`; si ya existe, `Mi playlist (2).txt`). Con *Lista de texto* se usa un nombre con la fecha.
 - **⬇ Descargar audio**: descarga las canciones con enlace en `<carpeta de audio>/<Nombre de la playlist>/01 - Artista - Título.mp3`. La carpeta de audio es, por defecto, **Música** (`C:\Users\<tú>\Music` en Windows, `~/Music` en macOS) y se cambia en *Ajustes*. Antes te deja cambiar el nombre de la carpeta y elegir el **formato**: `.mp3` (por defecto, compatible con todo) o `.m4a` (AAC, sin recomprimir). Se recuerda el último elegido. Las canciones que ya están en la carpeta en ese formato no se vuelven a descargar, aunque la playlist haya cambiado de orden (ver [Sincronizar una carpeta](#sincronizar-una-carpeta-de-descargas)). Si la carpeta ya tiene canciones que no están en la lista actual, el diálogo ofrece **moverlas a `Quitadas/`**. Al terminar se resume: «Descargadas X · ya estaban Y · renumeradas Z · quitadas W · fallidas V», y en la carpeta queda la lista de reproducción `<Nombre>.m3u8`.
   Cada archivo lleva sus **etiquetas**: título, artista(s), álbum, número de pista (posición en la playlist) y **carátula**. El álbum es el de Spotify; si la canción no lo trae, se usa el nombre de la playlist como álbum, con «Varios artistas» como artista del álbum (así la playlist aparece como un solo álbum en tu reproductor). La carátula es la de Spotify o, si no se puede obtener, la miniatura del vídeo de YouTube recortada a cuadrado.
@@ -171,11 +180,12 @@ python -m spotyurl --csv "Mi playlist.csv" --download
 
 ### Sincronizar una carpeta de descargas
 
-Cada carpeta de descargas guarda un manifiesto oculto, **`.spotyurl.json`**, con el enlace de Spotify de la lista, el formato y, por cada canción (identificada por su id de Spotify), su archivo y el vídeo de YouTube con el que se descargó (y si lo elegiste a mano). Gracias a él, volver a descargar la misma playlist es una **sincronización**:
+Cada carpeta de descargas guarda un manifiesto oculto, **`.spotyurl.json`**, con el enlace de origen de la lista, el formato y, por cada canción (identificada por su ID de Spotify o Apple Music), su archivo y el vídeo de YouTube con el que se descargó (y si lo elegiste a mano). Gracias a él, volver a descargar la misma playlist es una **sincronización**:
 
 - **Solo se descarga lo nuevo.** Las canciones que ya están en la carpeta no se vuelven a descargar aunque la playlist haya cambiado de orden, se hayan quitado filas o se hayan añadido canciones. Tampoco se vuelven a buscar en YouTube: se reutiliza el enlace guardado.
 - **Renumeración.** Si una canción cambia de posición, su archivo se renombra al número nuevo (`03 - …` pasa a `01 - …`) y se actualiza su número de pista. Los intercambios (la 01 pasa a 02 y la 02 a 01) se hacen sin pisar archivos.
-- **Quitadas.** Las canciones que ya no están en la playlist se avisan y se dejan donde están; con `--move-removed` se mueven a la subcarpeta **`Quitadas/`**.
+- **Quitadas.** Por defecto, la app avisa y deja los archivos donde están. Con `--move-removed` los mueve a **`Quitadas/`**. Si Spotify no indica el total o hay canciones sin identificador, desactiva esta opción para continuar sin mover archivos.
+- **Lectura incompleta.** Si faltan posiciones o el total de Spotify no coincide, la app vuelve a recorrer la lista. Si el problema persiste, detiene la sincronización antes de modificar la carpeta.
 - **Carpetas antiguas** (descargadas antes de que existiera el manifiesto): los archivos `NN - Artista - Título` se reconocen por su nombre y se adoptan, renumerándolos si hace falta.
 - Si cancelas, lo ya descargado queda registrado.
 

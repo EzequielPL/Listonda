@@ -35,32 +35,27 @@ def test_app_data_dir_linux(home, monkeypatch):
 
 # ── UI: se construye sin pantalla (QT_QPA_PLATFORM=offscreen) ────────────────
 
-def test_ventana_principal_se_construye(monkeypatch):
-    pytest.importorskip("PySide6")
-    monkeypatch.setenv("QT_QPA_PLATFORM", os.environ.get("QT_QPA_PLATFORM", "offscreen"))
+@pytest.mark.usefixtures("limpiar_ventanas")
+def test_ventana_principal_se_construye(app, tmp_path):
+    from PySide6.QtCore import QSettings
     from PySide6.QtGui import QIcon
-    from PySide6.QtWidgets import QApplication
 
     from spotyurl import gui
 
-    app = QApplication.instance() or QApplication([])
     gui.aplicar_tema(app, "dark")
-    w = gui.MainWindow()
+    w = gui.MainWindow(gui.Ajustes(QSettings(str(tmp_path / "ajustes.ini"), QSettings.IniFormat)))
     assert not QIcon(str(gui.ICON_PATH)).isNull()
     w.url.setText("https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M")
     assert w.btn_convertir.isEnabled()
     w.close()
 
 
-def test_dialogo_ajustes_se_construye(monkeypatch, tmp_path):
-    pytest.importorskip("PySide6")
-    monkeypatch.setenv("QT_QPA_PLATFORM", os.environ.get("QT_QPA_PLATFORM", "offscreen"))
+@pytest.mark.usefixtures("limpiar_ventanas")
+def test_dialogo_ajustes_se_construye(tmp_path):
     from PySide6.QtCore import QSettings
-    from PySide6.QtWidgets import QApplication
 
     from spotyurl import gui
 
-    app = QApplication.instance() or QApplication([])
     ajustes = gui.Ajustes(QSettings(str(tmp_path / "ajustes.ini"), QSettings.IniFormat))
     d = gui.DialogoAjustes(ajustes)
     assert d.carpeta.text() == gui.DEFAULTS["out_dir"]

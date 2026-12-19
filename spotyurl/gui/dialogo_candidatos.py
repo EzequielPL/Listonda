@@ -18,11 +18,13 @@ from .workers import CandidatosWorker
 _HILOS_HUERFANOS: set[CandidatosWorker] = set()
 
 
-def esperar_busquedas(ms: int = 3000):
-    """Al salir de la app: cancela y espera las búsquedas de candidatos aún en marcha."""
+def esperar_busquedas() -> bool:
+    """Solicita la cancelación sin bloquear el bucle de eventos de Qt."""
     for w in list(_HILOS_HUERFANOS):
         w.cancel.set()
-        w.wait(ms)
+        if w.wait(0):
+            _HILOS_HUERFANOS.discard(w)
+    return not _HILOS_HUERFANOS
 
 
 def diferencia_duracion(video_s: int | None, spotify_s: int | None) -> str:
@@ -56,7 +58,7 @@ class DialogoCandidatos(QDialog):
         self.setWindowTitle("Elegir otra versión")
         self.resize(760, 380)
 
-        duracion = f" · {fmt_duration(track.duration_s)} en Spotify" if track.duration_s else ""
+        duracion = f" · {fmt_duration(track.duration_s)} en la lista" if track.duration_s else ""
         cabecera = QLabel(f"<b>{html.escape(track.label)}</b>{html.escape(duracion)}", wordWrap=True)
         self.lbl_estado = QLabel(objectName="muted", wordWrap=True)
 
@@ -167,7 +169,7 @@ class DialogoCandidatos(QDialog):
                 diff = abs(c.duration_s - self.track.duration_s)
                 estado = Status.OK if diff <= 3 else Status.DOUBTFUL if diff <= 15 else Status.FAILED
                 self.tabla.item(i, 2).setForeground(QColor(self.colores[estado]))
-                self.tabla.item(i, 2).setToolTip(f"Diferencia con Spotify: {dif}")
+                self.tabla.item(i, 2).setToolTip(f"Diferencia con la lista: {dif}")
         texto = f"{len(cands)} vídeos encontrados."
         texto += " El actual está marcado con ●." if actual >= 0 else ""
         self.lbl_estado.setText(texto + " Doble clic para usar uno.")
@@ -211,5 +213,5 @@ class DialogoCandidatos(QDialog):
             for sig in (w.listos, w.failed):
                 sig.disconnect()
             _HILOS_HUERFANOS.add(w)
-            w.finished.connect(lambda: _HILOS_HUERFANOS.discard(w))
+            w.finished.connect(lambda: _HILOS_HUERFANOS.discard(w), Qt.QueuedConnection)
         super().done(r)
