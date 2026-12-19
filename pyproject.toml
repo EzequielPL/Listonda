@@ -1,7 +1,7 @@
 [project]
 name = "spotyurl"
 dynamic = ["version"]
-description = "Convierte playlists y álbumes públicos de Spotify en enlaces de YouTube"
+description = "Convierte playlists y álbumes públicos de Spotify o Apple Music en enlaces de YouTube"
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"

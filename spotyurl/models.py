@@ -4,6 +4,10 @@ from dataclasses import dataclass, field
 from enum import Enum
 
 
+class SourceError(Exception):
+    """No se ha podido importar una lista del proveedor."""
+
+
 class Status(str, Enum):
     PENDING = "pendiente"
     SEARCHING = "buscando"
@@ -26,6 +30,11 @@ class Track:
     status: Status = Status.PENDING
     # Candidatos de YouTube (youtube.Candidate) ordenados de mejor a peor
     candidates: list = field(default_factory=list, repr=False, compare=False)
+    apple_music_id: str = ""
+
+    @property
+    def source_id(self) -> str:
+        return self.spotify_id or self.apple_music_id
 
     @property
     def artist(self) -> str:

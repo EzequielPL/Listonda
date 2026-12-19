@@ -12,7 +12,7 @@ import threading
 from dataclasses import dataclass
 from typing import Callable
 
-from .models import Track, parse_duration
+from .models import SourceError, Track, parse_duration
 
 # Selectores a probar en orden de prioridad
 SELECTORES_FILA = [
@@ -30,7 +30,7 @@ _RE_SOURCE = re.compile(r"(playlist|album)[/:]([A-Za-z0-9]+)")
 _RE_VINETA = re.compile(r"^\s*(?:[•*\-]|\d+[.)])\s+")   # "1. ", "- ", "• " al inicio
 
 
-class SpotifyError(Exception):
+class SpotifyError(SourceError):
     """Error al extraer canciones de Spotify, con mensaje apto para el usuario."""
 
 
@@ -47,6 +47,7 @@ class ScrapeConfig:
 
 @dataclass
 class Source:
+    provider = "Spotify"
     kind: str   # "playlist" | "album"
     id: str
 

@@ -10,8 +10,9 @@ from pathlib import Path
 
 from PySide6.QtCore import QThread, Signal
 
-from ..models import Status, Track
-from ..spotify import ScrapeConfig, SpotifyError, fetch_tracks
+from ..models import SourceError, Status, Track
+from ..sources import fetch_tracks, parse_source
+from ..spotify import ScrapeConfig
 from .constantes import CACHE_PATH
 
 
@@ -49,7 +50,7 @@ class Worker(QThread):
                 self._extraer()
             if not self.cancel.is_set():
                 self._buscar()
-        except SpotifyError as e:
+        except SourceError as e:
             self.tracks_reset.emit([])
             self._fallar(str(e))
         except Exception as e:
@@ -62,7 +63,8 @@ class Worker(QThread):
         self.failed.emit(msg)
 
     def _extraer(self):
-        self.phase.emit("Extrayendo canciones de Spotify…", 0)
+        source = parse_source(self.url)
+        self.phase.emit(f"Extrayendo canciones de {source.provider if source else 'la lista'}…", 0)
 
         def verificar(total: int):
             self.total_verificado = total

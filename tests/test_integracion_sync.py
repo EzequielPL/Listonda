@@ -27,7 +27,7 @@ def archivos(carpeta):
     return {p.relative_to(carpeta): p.read_bytes() for p in carpeta.rglob("*") if p.is_file()}
 
 
-@pytest.mark.parametrize("caso", ["completa", "incompleta", "total_incorrecto", "sin_id"])
+@pytest.mark.parametrize("caso", ["completa", "incompleta", "total_incorrecto", "sin_id", "apple"])
 @pytest.mark.usefixtures("limpiar_ventanas")
 def test_actualizar_descarga_desde_ventana(tmp_path, monkeypatch, caso, app):
     ajustes = Ajustes(QSettings(str(tmp_path / "prueba.ini"), QSettings.IniFormat))
@@ -35,6 +35,13 @@ def test_actualizar_descarga_desde_ventana(tmp_path, monkeypatch, caso, app):
     ajustes["use_cache"] = False
     carpeta = tmp_path / "Lista"
     descargas = []
+    origen = "https://music.apple.com/do/playlist/lista/pl.u-ABC" if caso == "apple" else ORIGEN
+    prefijo = "am" if caso == "apple" else "sp"
+
+    def tema(i):
+        if caso == "apple":
+            return Track(i, ["Grupo"], apple_music_id=i)
+        return Track(i, ["Grupo"], spotify_id=i)
 
     def descargar(url, opts, cancel):
         descargas.append(url)
@@ -45,15 +52,17 @@ def test_actualizar_descarga_desde_ventana(tmp_path, monkeypatch, caso, app):
     monkeypatch.setattr(download, "_descargar_una", descargar)
     monkeypatch.setattr(download, "_leer_url", Mock(side_effect=OSError("sin red")))
     monkeypatch.setattr(download, "ffmpeg_path", lambda: None)
-    inicial = [Track(i, ["Grupo"], spotify_id=i, youtube_url=enlace(i)) for i in "ABC"]
-    assert len(download.download_tracks(inicial, carpeta, origen=ORIGEN).ok) == 3
+    inicial = [tema(i) for i in "ABC"]
+    for track in inicial:
+        track.youtube_url = enlace(track.title)
+    assert len(download.download_tracks(inicial, carpeta, origen=origen).ok) == 3
     antes = archivos(carpeta)
     descargas.clear()
 
     def extraer(url, cfg, *, on_track, on_name, on_verified, **kwargs):
-        assert url == ORIGEN and cfg.exigir_total
+        assert url == origen and cfg.exigir_total
         on_name("Lista")
-        tracks = [Track(i, ["Grupo"], spotify_id=i) for i in "CAD"]
+        tracks = [tema(i) for i in "CAD"]
         on_track(tracks[0])
         if caso == "incompleta":
             raise SpotifyError("Lectura incompleta")
@@ -76,7 +85,7 @@ def test_actualizar_descarga_desde_ventana(tmp_path, monkeypatch, caso, app):
         conversion = ventana.worker
         assert conversion.wait(5000)
         app.processEvents()  # finished inicia la descarga solo si la lectura fue válida
-        if caso != "completa":
+        if caso not in ("completa", "apple"):
             if caso == "incompleta":
                 assert errores == ["Lectura incompleta"] and not ventana.model.tracks
             else:
@@ -96,10 +105,10 @@ def test_actualizar_descarga_desde_ventana(tmp_path, monkeypatch, caso, app):
         quitada = Path("02 - Grupo - B.mp3")
         assert (carpeta / "Quitadas" / quitada).read_bytes() == antes[quitada]
         temas = download.leer_manifiesto(carpeta)["canciones"]
-        assert set(temas) == {"sp:C", "sp:A", "sp:D"}
+        assert set(temas) == {f"{prefijo}:{i}" for i in "CAD"}
         nombres = [f"{n:02d} - Grupo - {i}.mp3" for n, i in enumerate("CAD", 1)]
         for i, nombre in zip("CAD", nombres):
-            assert temas[f"sp:{i}"]["archivo"] == nombre
+            assert temas[f"{prefijo}:{i}"]["archivo"] == nombre
             # El etiquetado ID3 añade metadatos al principio del archivo.
             assert (carpeta / nombre).read_bytes().endswith(enlace(i).encode())
         lista = (carpeta / "Lista.m3u8").read_text(encoding="utf-8")

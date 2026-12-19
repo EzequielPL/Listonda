@@ -18,7 +18,8 @@ from ..download import calcular_eta, texto_restante  # noqa: F401  (texto_restan
 from ..export import FORMATOS, IMPORTABLES, default_name, export, from_csv, ruta_autoguardado, to_txt  # noqa: F401
 from ..manifiesto import ARCHIVO_MANIFIESTO, leer_manifiesto
 from ..models import Status
-from ..spotify import parse_source, parse_text_list
+from ..sources import parse_source
+from ..spotify import parse_text_list
 from .ajustes import Ajustes
 from .constantes import CACHE_PATH, ICON_PATH, plural
 from .dialogo_actualizar import abrir_actualizar, texto_version
@@ -64,7 +65,7 @@ def nombre_corto(t) -> str:
 
 def contenido_drop(mime: QMimeData) -> tuple[str, str] | None:
     """
-    ("enlace", url de Spotify), ("archivo", ruta de un .txt) o ("csv", ruta de
+    ("enlace", url de origen), ("archivo", ruta de un .txt) o ("csv", ruta de
     un .csv) de lo arrastrado; None si no sirve.
     """
     for u in mime.urls():
@@ -72,12 +73,12 @@ def contenido_drop(mime: QMimeData) -> tuple[str, str] | None:
             return "archivo", u.toLocalFile()
         if u.isLocalFile() and u.toLocalFile().lower().endswith(".csv"):
             return "csv", u.toLocalFile()
-        src = parse_source(u.toString()) if "spotify" in u.toString().lower() else None
+        src = parse_source(u.toString())
         if src:
             return "enlace", src.url
     if mime.hasText():
         texto = mime.text().strip()
-        src = parse_source(texto) if "spotify" in texto.lower() else None
+        src = parse_source(texto)
         if src:
             return "enlace", src.url
     return None
@@ -160,7 +161,7 @@ class MainWindow(QMainWindow):
         self.worker: Worker | None = None
         self.ultima_carpeta: Path | None = None   # la que abre «Abrir carpeta»
         self.nombre_lista = ""   # nombre de la playlist/álbum ("" en «Lista de texto»)
-        self.origen_lista = ""   # enlace de Spotify de la lista de la tabla ("" en texto/.csv)
+        self.origen_lista = ""   # enlace de origen de la lista de la tabla ("" en texto/.csv)
         self.total_verificado = None
         self._cerrar_al_terminar = False          # se pidió salir con trabajo en curso
         self._ultimo_autopegado = ""
@@ -207,7 +208,7 @@ class MainWindow(QMainWindow):
         self._validar_entrada()
         self._refrescar()
         self._comprobar_ytdlp()
-        # Autopegado al volver a la app con un enlace de Spotify en el portapapeles
+        # Autopegado al volver a la app con un enlace compatible en el portapapeles
         app = QGuiApplication.instance()
         if app is not None:
             app.applicationStateChanged.connect(self._on_estado_app)
@@ -216,7 +217,7 @@ class MainWindow(QMainWindow):
 
     def _cabecera(self):
         titulo = QLabel("Spotify to You-rl", objectName="title")
-        sub = QLabel("De Spotify a YouTube", objectName="subtitle")
+        sub = QLabel("De Spotify y Apple Music a YouTube", objectName="subtitle")
         col = QVBoxLayout()
         col.setSpacing(0)
         col.addWidget(titulo)
@@ -257,7 +258,7 @@ class MainWindow(QMainWindow):
         v.setContentsMargins(16, 14, 16, 14)
         v.setSpacing(10)
 
-        self.seg_enlace = QPushButton("Enlace de Spotify", objectName="segment", checkable=True, checked=True)
+        self.seg_enlace = QPushButton("Spotify o Apple Music", objectName="segment", checkable=True, checked=True)
         self.seg_texto = QPushButton("Lista de texto", objectName="segment", checkable=True)
         self.seg_enlace.setProperty("pos", "left")
         self.seg_texto.setProperty("pos", "right")
@@ -275,9 +276,9 @@ class MainWindow(QMainWindow):
         segs.addWidget(self.lbl_ayuda)
         v.addLayout(segs)
 
-        self.url = QLineEdit(objectName="sourceUrl", placeholderText="Pega el enlace de una playlist o un álbum público de Spotify")
+        self.url = QLineEdit(objectName="sourceUrl", placeholderText="Pega el enlace de una playlist o un álbum público")
         self.url.setClearButtonEnabled(True)
-        self.url.setToolTip(f"Enlace de Spotify ({atajo('Ctrl+L')})")
+        self.url.setToolTip(f"Enlace de Spotify o Apple Music ({atajo('Ctrl+L')})")
         self.url.setAcceptDrops(False)   # lo arrastrado lo gestiona la ventana (rellena y convierte)
         self.url.textChanged.connect(self._validar_entrada)
         self.url.returnPressed.connect(self._convertir)
@@ -499,7 +500,7 @@ class MainWindow(QMainWindow):
             self.url.setProperty("state", "" if not txt else "valid" if src else "invalid")
             repolish(self.url)
             self.lbl_ayuda.setText(
-                "" if not txt else ("Playlist detectada" if src.kind == "playlist" else "Álbum detectado") if src
+                "" if not txt else f"{src.provider} · {'Playlist' if src.kind == 'playlist' else 'Álbum'}" if src
                 else "Enlace no reconocido"
             )
             ok = src is not None
@@ -542,7 +543,7 @@ class MainWindow(QMainWindow):
         self.btn_importar.setVisible(libre)
         if not hay:
             self.titulo_vacio.setText("Arrastra tu lista aquí" if libre else "Preparando tu lista…")
-            self.guia_vacio.setText("Suelta un enlace de Spotify o un archivo TXT o CSV." if libre
+            self.guia_vacio.setText("Suelta un enlace de Spotify o Apple Music, o un archivo TXT o CSV." if libre
                                     else "Las canciones aparecerán aquí a medida que se carguen.")
         self.btn_copiar.setEnabled(con_enlace and libre)
         self.btn_exportar.setEnabled(libre)
@@ -669,7 +670,7 @@ class MainWindow(QMainWindow):
         if self.ocupado or self.modo != 0 or self.url.text().strip():
             return
         texto = QGuiApplication.clipboard().text().strip()
-        if "spotify" not in texto.lower() or len(texto) > 2000:
+        if len(texto) > 2000:
             return
         src = parse_source(texto)
         if not src or src.url == self._ultimo_autopegado:
@@ -836,7 +837,7 @@ class MainWindow(QMainWindow):
         if w.url:
             self.total_verificado = None if cancelado or w.fallo else w.total_verificado
         if w.sync_folder is not None and w.mover_quitadas and not cancelado and not w.fallo:
-            if w.total_verificado != len(tracks) or not all(t.spotify_id for t in tracks):
+            if w.total_verificado != len(tracks) or not all(t.source_id for t in tracks):
                 mensaje = "No se pudo verificar la lista. Repite sin mover canciones a «Quitadas»."
                 self.lbl_fase.setText(mensaje)
                 self._on_error(mensaje)
@@ -1104,7 +1105,7 @@ class MainWindow(QMainWindow):
             return
         dlg = DialogoDescarga(n, Path(self.ajustes["audio_dir"]), self.nombre_lista or "Lista de canciones",
                               self.ajustes["audio_format"], ffmpeg_disponible(), self, tracks=tracks)
-        if self.origen_lista and (self.total_verificado != len(tracks) or not all(t.spotify_id for t in tracks)):
+        if self.origen_lista and (self.total_verificado != len(tracks) or not all(t.source_id for t in tracks)):
             dlg.bloquear_quitadas()
         if not dlg.exec():
             return
@@ -1140,7 +1141,7 @@ class MainWindow(QMainWindow):
         if src is None:
             QMessageBox.information(
                 self, "Actualizar descarga",
-                f"«{carpeta.name}» no se descargó con la app o no tiene enlace de Spotify "
+                f"«{carpeta.name}» no se descargó con la app o no tiene enlace de origen "
                 f"(no hay {ARCHIVO_MANIFIESTO} o no guarda el enlace de la lista).\n\n"
                 "Usa Convertir + Descargar audio para descargarla.")
             return
@@ -1160,7 +1161,7 @@ class MainWindow(QMainWindow):
         nombre = manifiesto.get("nombre") or carpeta.name
         caja = QMessageBox(QMessageBox.Question, "Actualizar descarga",
                            f"Actualizar «{nombre}» en\n{carpeta}\n\n"
-                           "Se vuelve a leer la playlist de Spotify, se buscan en YouTube solo las "
+                           "Se vuelve a leer la lista original, se buscan en YouTube solo las "
                            "canciones nuevas y se descargan; las que ya están se renumeran si han "
                            "cambiado de posición.",
                            QMessageBox.Cancel, self)

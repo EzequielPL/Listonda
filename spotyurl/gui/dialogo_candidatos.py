@@ -58,7 +58,7 @@ class DialogoCandidatos(QDialog):
         self.setWindowTitle("Elegir otra versión")
         self.resize(760, 380)
 
-        duracion = f" · {fmt_duration(track.duration_s)} en Spotify" if track.duration_s else ""
+        duracion = f" · {fmt_duration(track.duration_s)} en la lista" if track.duration_s else ""
         cabecera = QLabel(f"<b>{html.escape(track.label)}</b>{html.escape(duracion)}", wordWrap=True)
         self.lbl_estado = QLabel(objectName="muted", wordWrap=True)
 
@@ -169,7 +169,7 @@ class DialogoCandidatos(QDialog):
                 diff = abs(c.duration_s - self.track.duration_s)
                 estado = Status.OK if diff <= 3 else Status.DOUBTFUL if diff <= 15 else Status.FAILED
                 self.tabla.item(i, 2).setForeground(QColor(self.colores[estado]))
-                self.tabla.item(i, 2).setToolTip(f"Diferencia con Spotify: {dif}")
+                self.tabla.item(i, 2).setToolTip(f"Diferencia con la lista: {dif}")
         texto = f"{len(cands)} vídeos encontrados."
         texto += " El actual está marcado con ●." if actual >= 0 else ""
         self.lbl_estado.setText(texto + " Doble clic para usar uno.")

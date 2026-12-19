@@ -7,13 +7,13 @@ descargar (sincronizar) una playlist que ha cambiado de orden, ha perdido o ha
 ganado canciones, solo se descargan las nuevas, las demás se renumeran y las
 quitadas se detectan.
 
-    {"version": 1, "origen": "<url de Spotify o ''>", "nombre": "<lista>",
+    {"version": 1, "origen": "<url de origen o ''>", "nombre": "<lista>",
      "formato": "mp3", "actualizado": "<iso>", "total": <canciones de la lista>,
      "canciones": {"<clave>": {"archivo": "01 - A - B.mp3", "youtube_url": "...",
                               "youtube_titulo": "...", "titulo": "B",
                               "artista": "A", "manual": false}}}
 
-La clave de cada canción es "sp:<id de Spotify>" o, si no lo tiene (listas de
+La clave de cada canción es "sp:<id de Spotify>", "am:<id de Apple Music>" o, si no lo tiene (listas de
 texto), "tx:<artista|título normalizados>".
 """
 
@@ -31,9 +31,11 @@ _FILE_ATTRIBUTE_HIDDEN = 0x2
 
 
 def clave_track(track: Track) -> str:
-    """Identificador estable de la canción: su id de Spotify o artista|título normalizados."""
+    """Identificador del proveedor o artista|título normalizados."""
     if track.spotify_id:
         return f"sp:{track.spotify_id}"
+    if track.apple_music_id:
+        return f"am:{track.apple_music_id}"
     return f"tx:{normalizar(track.artist)}|{normalizar(track.title)}"
 
 

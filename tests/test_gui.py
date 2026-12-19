@@ -1132,3 +1132,14 @@ def test_cierre_espera_hilos_de_candidatos(ventana, monkeypatch):
     evento = QCloseEvent()
     ventana.closeEvent(evento)
     assert evento.isAccepted() and not candidatos._HILOS_HUERFANOS
+
+
+def test_enlace_apple_music(ventana):
+    from spotyurl.gui.ventana import contenido_drop
+
+    url = "https://music.apple.com/do/playlist/mi-lista/pl.u-ABC123"
+    datos = QMimeData()
+    datos.setUrls([QUrl(url + "?l=es")])
+    assert contenido_drop(datos) == ("enlace", url)
+    ventana.url.setText(url)
+    assert ventana.btn_convertir.isEnabled() and "Apple Music" in ventana.lbl_ayuda.text()

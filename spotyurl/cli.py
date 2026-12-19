@@ -7,9 +7,10 @@ import time
 from pathlib import Path
 
 from .export import default_name, from_csv, to_txt, unique_path
-from .models import Status, Track
+from .models import SourceError, Status, Track
 from .paths import CARPETA_ENLACES, cache_path, music_dir, safe_filename
-from .spotify import ScrapeConfig, SpotifyError, fetch_tracks, parse_source
+from .sources import fetch_tracks, parse_source
+from .spotify import ScrapeConfig
 from .youtube import YouTubeMatcher
 
 
@@ -75,9 +76,9 @@ def _descargar(tracks: list[Track], carpeta: Path, formato: str = "mp3", album: 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         prog="spotify_to_yourl",
-        description="Convierte una playlist o álbum público de Spotify en enlaces de YouTube.",
+        description="Convierte una playlist o álbum público de Spotify o Apple Music en enlaces de YouTube.",
     )
-    ap.add_argument("url", nargs="?", help="Enlace de playlist o álbum de Spotify")
+    ap.add_argument("url", nargs="?", help="Enlace de playlist o álbum de Spotify o Apple Music")
     ap.add_argument("-o", "--out", type=Path, default=CARPETA_ENLACES,
                     help="Carpeta del .txt de salida (por defecto, enlaces/ del proyecto)")
     ap.add_argument("--no-clipboard", action="store_true", help="No copiar cada enlace al portapapeles")
@@ -97,7 +98,7 @@ def main(argv: list[str] | None = None) -> int:
                     help="Mover a la subcarpeta Quitadas/ las canciones que ya no están en la lista")
     ap.add_argument("--csv", type=Path, metavar="ARCHIVO",
                     help="Leer las canciones de un .csv (exportado por esta app o por Exportify) "
-                         "en lugar de Spotify")
+                         "en lugar del enlace")
     args = ap.parse_args(argv)
 
     manifiesto = None
@@ -109,7 +110,7 @@ def main(argv: list[str] | None = None) -> int:
                   "descárgala primero con --download para poder sincronizarla.")
             return 1
         if not args.url and not args.csv and not manifiesto.get("origen"):
-            print(f"El manifiesto de «{args.sync}» no guarda el enlace de Spotify de la lista: "
+            print(f"El manifiesto de «{args.sync}» no guarda el enlace de Spotify o Apple Music de la lista: "
                   "indícalo como argumento (o usa --csv).")
             return 1
         args.download = True
@@ -130,14 +131,14 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Leídas {len(tracks)} canciones de {args.csv}")
     else:
         url = args.url or (manifiesto or {}).get("origen") or \
-            input("Pega la URL de la playlist de Spotify: ").strip()
+            input("Pega el enlace de Spotify o Apple Music: ").strip()
         if not parse_source(url):
-            print("El enlace no es una playlist ni un álbum de Spotify.")
+            print("El enlace no es una playlist ni un álbum de Spotify o Apple Music.")
             return 1
         try:
             tracks = fetch_tracks(url, ScrapeConfig(headless=not args.show_browser, exigir_total=args.move_removed),
                                   on_log=print, on_name=nombres.append)
-        except SpotifyError as e:
+        except SourceError as e:
             print(f"\n{e}")
             return 1
 
