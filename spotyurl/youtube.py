@@ -3,7 +3,8 @@ Búsqueda en YouTube con yt-dlp y elección del mejor candidato.
 
 Cada canción pide varios resultados (extract_flat, sin descargar nada) y los
 puntúa por coincidencia de título/artista, diferencia de duración con Spotify,
-canal oficial y palabras que suelen indicar otra versión (cover, live…).
+canal oficial y versión (remix, en vivo, cover…): no vale una versión que no se
+pidió ni la original cuando se pidió otra.
 
 La caché (JSON) guarda por canción el enlace elegido, su puntuación, los
 candidatos ("cands") y, si el usuario eligió otro vídeo a mano, "manual": True.
@@ -23,12 +24,23 @@ from .models import Status, Track
 
 UMBRAL_OK = 0.6
 
-# Palabras que delatan otra versión, salvo que aparezcan en el título original
-PALABRAS_SOSPECHOSAS = [
-    "cover", "live", "en vivo", "karaoke", "instrumental", "remix", "sped up",
-    "slowed", "reverb", "8d", "nightcore", "acoustic", "acustico", "piano",
-    "unplugged", "orchestral", "demo", "tutorial", "reaction", "1 hour", "1 hora",
-]
+# Puntuación máxima de un candidato con otra versión u otro título: nunca «encontrada»
+TOPE_DUDOSA = UMBRAL_OK - 0.05
+PENALIZACION_VERSION = 0.5
+
+# Versiones de una canción y las palabras que las delatan en un título
+VERSIONES = {
+    "cover": ["cover", "歌ってみた", "кавер"],
+    "live": ["live", "en vivo", "en directo", "ao vivo", "ライブ", "unplugged"],
+    "karaoke": ["karaoke", "カラオケ", "караоке"],
+    "remix": ["remix", "rmx"],
+    "acoustic": ["acoustic", "acustico", "acustica", "unplugged"],
+    **{p: [p] for p in (
+        "instrumental", "sped up", "slowed", "reverb", "8d", "nightcore", "piano",
+        "orchestral", "demo", "tutorial", "reaction",
+    )},
+    "1 hour": ["1 hour", "1 hora"],
+}
 # Suelen ser la canción correcta, pero se prefiere el audio oficial
 PALABRAS_LEVES = ["lyrics", "lyric", "letra", "visualizer"]
 
@@ -60,31 +72,116 @@ class Candidate:
         return url_youtube(self.id)
 
 
+# Letras latinas que NFKD no descompone (Mø, Łona, Straße…)
+_LATINAS = str.maketrans({"ø": "o", "ł": "l", "đ": "d", "ð": "d", "ı": "i", "ß": "ss", "æ": "ae", "œ": "oe", "þ": "th"})
+# Escrituras que no separan las palabras con espacios (tailandés, japonés, chino)
+_RE_SIN_ESPACIOS = re.compile("[\u0e00-\u0eff\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff]")
+
+
 def normalizar(texto: str) -> str:
+    """
+    Minúsculas, sin acentos ni signos: 'Beyoncé – Déjà Vu!' -> 'beyonce deja vu'.
+    Conserva las letras de cualquier alfabeto ('夜に駆ける', 'группа крови').
+    """
+    texto = unicodedata.normalize("NFKD", texto.lower())
+    # Solo los diacríticos occidentales: quitar el dakuten japonés (が -> か) cambia la palabra
+    texto = re.sub("[\u0300-\u036f]", "", texto).translate(_LATINAS)
+    texto = unicodedata.normalize("NFC", texto)
+    return " ".join("".join(c if unicodedata.category(c)[0] in "LNM" else " " for c in texto).split())
+
+
+def _normalizar_antigua(texto: str) -> str:
+    """La de antes de conservar otros alfabetos: solo para encontrar entradas antiguas de la caché."""
     texto = unicodedata.normalize("NFKD", texto.lower())
     texto = "".join(c for c in texto if not unicodedata.combining(c))
     return re.sub(r"[^a-z0-9]+", " ", texto).strip()
 
 
-def _tokens(texto: str) -> set[str]:
-    return set(normalizar(texto).split())
+def clave_texto(texto: str) -> str:
+    """normalizar(), o el texto tal cual si solo tiene signos ('!!!', '÷'): una clave nunca queda vacía."""
+    return normalizar(texto) or texto.strip().lower()
+
+
+def _contiene(norm: str, palabra: str) -> bool:
+    """¿Está `palabra` en el texto ya normalizado? Como palabra completa, salvo en escrituras sin espacios."""
+    if _RE_SIN_ESPACIOS.search(palabra):
+        return palabra.replace(" ", "") in norm.replace(" ", "")
+    return f" {palabra} " in f" {norm} "
 
 
 def _cobertura(buscado: str, en: str) -> float:
     """Fracción de palabras de `buscado` presentes en `en`."""
-    tb = _tokens(buscado)
-    return len(tb & _tokens(en)) / len(tb) if tb else 0.0
+    tb, norm = set(normalizar(buscado).split()), normalizar(en)
+    if not tb:   # solo signos ('!!!', '÷')
+        return float(bool(buscado.strip()) and buscado.strip().lower() in en.lower())
+    return sum(_contiene(norm, p) for p in tb) / len(tb)
 
 
 def _titulo_base(titulo: str) -> str:
-    """Quita '(feat. X)', '- Remastered 2011', etc. del título de Spotify."""
+    """Quita '(feat. X)', '- Remastered 2011', etc. del título de la lista."""
     titulo = re.sub(r"\s*[\(\[][^)\]]*[\)\]]", "", titulo)
     return re.split(r"\s+-\s+", titulo)[0].strip() or titulo
 
 
+def _versiones(texto: str) -> set[str]:
+    norm = normalizar(texto)
+    return {v for v, palabras in VERSIONES.items() if any(_contiene(norm, normalizar(p)) for p in palabras)}
+
+
+def _version_pedida(titulo: str) -> dict[str, str]:
+    """
+    Versiones que pide el título, con el fragmento que las nombra:
+    'Levels - Skrillex Remix' -> {'remix': 'Skrillex Remix'}. Solo mira los
+    paréntesis y lo que va tras ' - ': 'Live Forever' no pide una versión en vivo.
+    """
+    trozos = re.findall(r"[\(\[]([^)\]]*)[\)\]]", titulo)
+    trozos += re.split(r"\s+-\s+", re.sub(r"\s*[\(\[][^)\]]*[\)\]]", "", titulo))[1:]
+    return {v: trozo for trozo in trozos for v in _versiones(trozo)}
+
+
+def _ajuste_version(track: Track, titulo_yt: str, canal: str = "") -> tuple[float, bool]:
+    """(penalización, ¿es otra versión?) de un vídeo respecto a la canción pedida."""
+    pedidas = _version_pedida(track.title)
+    # Un canal de karaoke no siempre lo dice en el título del vídeo
+    tiene = _versiones(titulo_yt) | (_versiones(canal) & {"karaoke"})
+    # Lo que ya está en el título, el álbum o el artista (grupo «Live») no delata otra versión
+    admitidas = _versiones(track.title) | _versiones(track.album) | _versiones(track.artist)
+    if "live" in admitidas & tiene:
+        admitidas.add("acoustic")   # un «unplugged» también es en vivo
+    # «Live Acoustic» vale si el vídeo dice solo «Live» o «Unplugged»
+    falta = bool(pedidas) and not pedidas.keys() & tiene
+    ajuste = -PENALIZACION_VERSION * (len(tiene - admitidas) + falta)
+    otra = ajuste < 0
+    if "remix" in pedidas and "remix" in tiene:
+        # El remix de otro no es el que se pidió
+        autor = " ".join(p for p in normalizar(pedidas["remix"]).split() if p not in VERSIONES["remix"])
+        if autor and _cobertura(autor, titulo_yt) < 0.5:
+            ajuste, otra = ajuste - 0.2, True
+    return ajuste, otra
+
+
 def cache_key(track: Track) -> str:
     """Clave de la canción en la caché de búsquedas."""
-    return f"{normalizar(track.artist)}|{normalizar(track.title)}|{track.duration_s or ''}"
+    return f"{clave_texto(track.artist)}|{clave_texto(track.title)}|{track.duration_s or ''}"
+
+
+def _clave_en_cache(datos: dict[str, dict], track: Track) -> str | None:
+    """
+    Clave con la que está guardada la canción, o None. Las entradas antiguas
+    perdían las letras no latinas, así que canciones distintas compartían clave:
+    solo valen si la clave identifica la canción o el vídeo guardado es el suyo.
+    """
+    key = cache_key(track)
+    if key in datos:
+        return key
+    artista, titulo = _normalizar_antigua(track.artist), _normalizar_antigua(track.title)
+    antigua = f"{artista}|{titulo}|{track.duration_s or ''}"
+    if antigua not in datos:
+        return None
+    completa = all(len(a.replace(" ", "")) * 2 >= len(clave_texto(t).replace(" ", ""))
+                   for a, t in ((artista, track.artist), (titulo, track.title)) if t)
+    suyo = _cobertura(_titulo_base(track.title), datos[antigua].get("title") or "") >= 0.5
+    return antigua if completa or suyo else None
 
 
 def _cands_a_json(cands: list[Candidate], n: int | None = None) -> list[dict]:
@@ -182,7 +279,8 @@ def recordar_eleccion(cache_path: Path, track: Track) -> None:
     except CacheIlegible:
         return   # mejor no recordar esta elección que borrar toda la caché
     key = cache_key(track)
-    entrada = dict(datos.get(key) or {})
+    guardada = _clave_en_cache(datos, track)
+    entrada = dict(datos.get(guardada) or {})
     if track.youtube_url:
         entrada.update({
             "url": track.youtube_url,
@@ -198,42 +296,45 @@ def recordar_eleccion(cache_path: Path, track: Track) -> None:
             return
         entrada.pop("manual", None)
         entrada["t"] = time.time()
+    if guardada not in (None, key):
+        del datos[guardada]   # pasa a la clave nueva
     datos[key] = entrada
     _escribir_cache(cache_path, datos)
 
 
 def puntuar(track: Track, cand: Candidate) -> float:
-    titulo_yt = cand.title
+    titulo_yt, norm_yt = cand.title, normalizar(cand.title)
     contexto = f"{cand.title} {cand.channel}"
-    score = 0.45 * _cobertura(_titulo_base(track.title), titulo_yt)
+    cob_titulo = _cobertura(_titulo_base(track.title), titulo_yt)
+    score = 0.45 * cob_titulo
     if track.artists:
         score += 0.25 * _cobertura(track.artists[0], contexto)
     else:
         score += 0.1
 
-    if track.duration_s and cand.duration_s:
-        diff = abs(track.duration_s - cand.duration_s)
-        score += 0.3 if diff <= 3 else 0.2 if diff <= 7 else 0.05 if diff <= 15 else -0.15 if diff <= 40 else -0.4
-    else:
+    canal, artista = cand.channel.lower(), normalizar(track.artists[0]) if track.artists else ""
+    oficial = canal.endswith(" - topic") or "vevo" in canal or bool(artista and artista in normalizar(canal))
+    if oficial:
         score += 0.1
 
-    canal = cand.channel.lower()
-    if canal.endswith(" - topic") or "vevo" in canal:
+    if track.duration_s and cand.duration_s:
+        diff = abs(track.duration_s - cand.duration_s)
+        if diff > 40 and oficial and cand.duration_s > track.duration_s:
+            score -= 0.25   # videoclip oficial con introducción o escenas
+        else:
+            score += 0.3 if diff <= 3 else 0.2 if diff <= 7 else 0.05 if diff <= 15 else -0.15 if diff <= 40 else -0.4
+    else:
         score += 0.1
-    elif track.artists and normalizar(track.artists[0]) in normalizar(canal):
-        score += 0.1   # canal del propio artista
-    if "official" in normalizar(titulo_yt) or "oficial" in normalizar(titulo_yt):
+    if "official" in norm_yt or "oficial" in norm_yt:
         score += 0.05
 
     original = normalizar(f"{track.title} {track.album}")
-    norm_yt = f" {normalizar(titulo_yt)} "
-    for palabra in PALABRAS_SOSPECHOSAS:
-        if f" {palabra} " in norm_yt and palabra not in original:
-            score -= 0.35
-    for palabra in PALABRAS_LEVES:
-        if f" {palabra} " in norm_yt and palabra not in original:
-            score -= 0.05
-            break
+    if any(_contiene(norm_yt, p) and not _contiene(original, p) for p in PALABRAS_LEVES):
+        score -= 0.05
+    ajuste, otra_version = _ajuste_version(track, titulo_yt, cand.channel)
+    score += ajuste
+    if otra_version or cob_titulo < 0.5:
+        score = min(score, TOPE_DUDOSA)
     return round(score, 3)
 
 
@@ -311,15 +412,35 @@ class YouTubeMatcher:
             for e in entries
         ]
 
+    @staticmethod
+    def _repuntuar(track: Track, hit: dict) -> dict | None:
+        """
+        Entrada automática puntuada de nuevo: las guardadas con reglas anteriores
+        pueden tener elegido el vídeo equivocado. None si hay que volver a buscar.
+        """
+        cands = _cands_de_json(hit.get("cands"))
+        if not cands:   # entradas antiguas: solo se conoce el título del vídeo
+            titulo = hit.get("title") or ""
+            mal = _ajuste_version(track, titulo)[1] or _cobertura(_titulo_base(track.title), titulo) < 0.5
+            return None if mal and hit["score"] >= UMBRAL_OK else hit
+        for c in cands:
+            c.score = puntuar(track, c)
+        cands.sort(key=lambda c: c.score, reverse=True)
+        return {"url": cands[0].url, "title": cands[0].title, "score": cands[0].score, "cands": _cands_a_json(cands)}
+
     def match(self, track: Track, cancel: threading.Event | None = None, use_cache: bool = True) -> Track:
         """
         Rellena youtube_url/youtube_title/score/status/candidates del track y lo
         devuelve. Con use_cache, una elección manual guardada gana (Status.MANUAL).
         """
         key = self._cache_key(track)
-        hit = self._cache.get(key) if use_cache else None
+        hit = self._cache.get(_clave_en_cache(self._cache, track)) if use_cache else None
         # Una entrada sin puntuación solo vale si es manual
         if hit and hit.get("url") and (hit.get("manual") or hit.get("score") is not None):
+            hit = hit if hit.get("manual") else self._repuntuar(track, hit)
+        else:
+            hit = None
+        if hit:
             track.youtube_url, track.youtube_title = hit["url"], hit.get("title") or ""
             track.score = hit.get("score")
             track.candidates = _cands_de_json(hit.get("cands"))

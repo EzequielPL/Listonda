@@ -23,7 +23,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .models import Status, Track
-from .youtube import normalizar
+from .youtube import clave_texto
 
 ARCHIVO_MANIFIESTO = ".spotyurl.json"
 VERSION_MANIFIESTO = 1
@@ -36,7 +36,7 @@ def clave_track(track: Track) -> str:
         return f"sp:{track.spotify_id}"
     if track.apple_music_id:
         return f"am:{track.apple_music_id}"
-    return f"tx:{normalizar(track.artist)}|{normalizar(track.title)}"
+    return f"tx:{clave_texto(track.artist)}|{clave_texto(track.title)}"
 
 
 def claves_unicas(tracks: list[Track]) -> list[str]:
@@ -62,6 +62,22 @@ def ruta_manifiesto(folder: Path) -> Path:
     return Path(folder) / ARCHIVO_MANIFIESTO
 
 
+def _claves_al_dia(canciones: dict[str, dict]) -> dict[str, dict]:
+    """
+    Rehace las claves "tx:" a partir del artista y el título guardados: las
+    antiguas perdían las letras no latinas y mezclaban canciones distintas.
+    """
+    nuevas, vistas = {}, {}
+    for clave, e in canciones.items():
+        if clave.startswith("tx:") and isinstance(e.get("titulo"), str) and isinstance(e.get("artista"), str):
+            base = f"tx:{clave_texto(e['artista'])}|{clave_texto(e['titulo'])}"
+            if clave.split("#")[0] != base:
+                vistas[base] = vistas.get(base, 0) + 1
+                clave = base if vistas[base] == 1 else f"{base}#{vistas[base]}"
+        nuevas[clave] = e
+    return nuevas
+
+
 def leer_manifiesto(folder: Path) -> dict | None:
     """Manifiesto de la carpeta, o None si no existe o está corrupto."""
     try:
@@ -74,10 +90,10 @@ def leer_manifiesto(folder: Path) -> dict | None:
     manifiesto.update(datos)
     canciones = manifiesto.get("canciones")
     # Se descartan las entradas rotas (sin archivo)
-    manifiesto["canciones"] = {
+    manifiesto["canciones"] = _claves_al_dia({
         str(k): v for k, v in (canciones.items() if isinstance(canciones, dict) else ())
         if isinstance(v, dict) and isinstance(v.get("archivo"), str) and v["archivo"]
-    }
+    })
     for campo in ("origen", "nombre", "formato"):
         if not isinstance(manifiesto.get(campo), str):
             manifiesto[campo] = nuevo_manifiesto()[campo]

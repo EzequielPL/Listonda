@@ -59,7 +59,7 @@ def test_candidatos_ida_y_vuelta_por_cache(tmp_path):
 
 def test_cache_antigua_sin_candidatos(tmp_path):
     cache = tmp_path / "cache.json"
-    cache.write_text(json.dumps({cache_key(_track()): {"url": "u", "title": "x", "score": 0.9}}), encoding="utf-8")
+    cache.write_text(json.dumps({cache_key(_track()): {"url": "u", "title": "Artista - Canción", "score": 0.9}}), encoding="utf-8")
     t = YouTubeMatcher(cache_path=cache).match(_track())
     assert t.youtube_url == "u" and t.candidates == [] and t.status == Status.OK
 
