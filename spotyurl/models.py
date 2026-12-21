@@ -31,10 +31,11 @@ class Track:
     # Candidatos de YouTube (youtube.Candidate) ordenados de mejor a peor
     candidates: list = field(default_factory=list, repr=False, compare=False)
     apple_music_id: str = ""
+    youtube_id: str = ""   # vídeo de la playlist de YouTube de origen (youtube_url puede cambiarse)
 
     @property
     def source_id(self) -> str:
-        return self.spotify_id or self.apple_music_id
+        return self.spotify_id or self.apple_music_id or self.youtube_id
 
     @property
     def artist(self) -> str:

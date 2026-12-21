@@ -354,7 +354,7 @@ def test_cli_sync_sin_origen(tmp_path, capsys):
     from spotyurl.cli import main
     guardar_manifiesto(tmp_path, {"origen": "", "canciones": {}})
     assert main(["--sync", str(tmp_path)]) == 1
-    assert "enlace de Spotify" in capsys.readouterr().out
+    assert "enlace de la lista" in capsys.readouterr().out
 
 
 def test_cli_interrupcion_conserva_enlaces_sin_sincronizar(tmp_path, monkeypatch):

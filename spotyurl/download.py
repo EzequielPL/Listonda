@@ -50,7 +50,8 @@ from .paths import safe_filename
 
 EXTENSIONES_AUDIO = {".mp3", ".m4a", ".webm", ".opus", ".ogg", ".aac", ".flac", ".wav"}
 CARPETA_QUITADAS = "Quitadas"   # subcarpeta para las canciones que ya no están en la lista
-ESPERAS_REINTENTO = (0, 5, 15, 45)
+ESPERAS_REINTENTO = (5, 15, 45)   # 429 / «not a bot»: YouTube pide bajar el ritmo
+ESPERAS_403 = (2, 4, 6)           # 403 suelto: suele bastar con pedir otra vez el enlace del audio
 ARTISTA_VARIOS = "Varios artistas"
 TIMEOUT_RED = 10
 INTERVALO_PROGRESO = 0.25   # s entre avisos de porcentaje por canción (~4/s)
@@ -198,12 +199,8 @@ def _descargar_una(url: str, opts: dict, cancel: threading.Event | None) -> dict
     """Descarga (y convierte) una canción. Devuelve el info dict de yt-dlp."""
     from yt_dlp import YoutubeDL
 
-    for intento, espera in enumerate(ESPERAS_REINTENTO):
-        if espera:
-            if cancel and cancel.wait(espera):
-                raise DescargaCancelada()
-            if not cancel:
-                time.sleep(espera)
+    intento = 0
+    while True:
         try:
             # Una instancia nueva por canción: cada una tiene su propio outtmpl
             with YoutubeDL(opts) as ydl:
@@ -211,10 +208,19 @@ def _descargar_una(url: str, opts: dict, cancel: threading.Event | None) -> dict
         except DescargaCancelada:
             raise
         except Exception as e:
-            # 429 / "confirm you're not a bot": reintentar con espera creciente
-            if intento == len(ESPERAS_REINTENTO) - 1 or not re.search(r"429|too many|not a bot", str(e), re.I):
+            if re.search(r"429|too many|not a bot", str(e), re.I):
+                esperas = ESPERAS_REINTENTO
+            elif re.search(r"\b403\b", str(e)):
+                esperas = ESPERAS_403
+            else:
                 raise
-    return None
+            if intento >= len(esperas):
+                raise
+        espera, intento = esperas[intento], intento + 1
+        if cancel and cancel.wait(espera):
+            raise DescargaCancelada()
+        if not cancel:
+            time.sleep(espera)
 
 
 def _archivo_final(info: dict | None, folder: Path, stem: str, formato: str) -> Path | None:

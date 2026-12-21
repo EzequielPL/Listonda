@@ -76,9 +76,9 @@ def _descargar(tracks: list[Track], carpeta: Path, formato: str = "mp3", album: 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         prog="spotify_to_yourl",
-        description="Convierte una playlist o álbum público de Spotify o Apple Music en enlaces de YouTube.",
+        description="Convierte una playlist o álbum público de Spotify, Apple Music o YouTube en enlaces de YouTube.",
     )
-    ap.add_argument("url", nargs="?", help="Enlace de playlist o álbum de Spotify o Apple Music")
+    ap.add_argument("url", nargs="?", help="Enlace de playlist o álbum de Spotify, Apple Music o YouTube")
     ap.add_argument("-o", "--out", type=Path, default=CARPETA_ENLACES,
                     help="Carpeta del .txt de salida (por defecto, enlaces/ del proyecto)")
     ap.add_argument("--no-clipboard", action="store_true", help="No copiar cada enlace al portapapeles")
@@ -110,7 +110,7 @@ def main(argv: list[str] | None = None) -> int:
                   "descárgala primero con --download para poder sincronizarla.")
             return 1
         if not args.url and not args.csv and not manifiesto.get("origen"):
-            print(f"El manifiesto de «{args.sync}» no guarda el enlace de Spotify o Apple Music de la lista: "
+            print(f"El manifiesto de «{args.sync}» no guarda el enlace de la lista: "
                   "indícalo como argumento (o usa --csv).")
             return 1
         args.download = True
@@ -131,9 +131,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Leídas {len(tracks)} canciones de {args.csv}")
     else:
         url = args.url or (manifiesto or {}).get("origen") or \
-            input("Pega el enlace de Spotify o Apple Music: ").strip()
+            input("Pega el enlace de Spotify, Apple Music o YouTube: ").strip()
         if not parse_source(url):
-            print("El enlace no es una playlist ni un álbum de Spotify o Apple Music.")
+            print("El enlace no es una playlist ni un álbum de Spotify, Apple Music o YouTube.")
             return 1
         try:
             tracks = fetch_tracks(url, ScrapeConfig(headless=not args.show_browser, exigir_total=args.move_removed),

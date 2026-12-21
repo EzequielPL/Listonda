@@ -139,6 +139,11 @@ def _version_pedida(titulo: str) -> dict[str, str]:
     return {v: trozo for trozo in trozos for v in _versiones(trozo)}
 
 
+def titulo_pide_version(texto: str) -> bool:
+    """¿Nombra `texto` una versión concreta (en vivo, remix, acústica…)?"""
+    return bool(_versiones(texto))
+
+
 def _ajuste_version(track: Track, titulo_yt: str, canal: str = "") -> tuple[float, bool]:
     """(penalización, ¿es otra versión?) de un vídeo respecto a la canción pedida."""
     pedidas = _version_pedida(track.title)

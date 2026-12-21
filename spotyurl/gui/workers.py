@@ -94,6 +94,17 @@ class Worker(QThread):
         self.tracks_reset.emit([dataclasses.replace(t) for t in tracks])
         # Solo se buscan las que no tienen enlace (las del manifiesto ya lo traen)
         self.items = [(i, t) for i, t in enumerate(tracks) if not t.youtube_url]
+        if any(t.youtube_id for t in tracks) and self.opts["clipboard"]:
+            self._copiar(tracks)
+
+    def _copiar(self, tracks: list[Track]):
+        """Playlist de YouTube: los enlaces no pasan por la búsqueda, que es la que los copia."""
+        for k, t in enumerate(tracks, 1):
+            if self.cancel.is_set():
+                break
+            self.copy_request.emit(t.youtube_url)
+            if k < len(tracks):
+                self.cancel.wait(self.opts["pause"])
 
     def _buscar(self):
         from ..youtube import YouTubeMatcher
