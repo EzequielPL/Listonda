@@ -268,12 +268,12 @@ Tests: `python -m pytest`. GitHub Actions los ejecuta en Windows y macOS en cada
 
 ## Limitaciones
 
-- Solo playlists y álbumes **públicos** de Spotify. Para lo demás, usa la *Lista de texto*.
+- Solo playlists y álbumes **públicos** de Spotify o Apple Music. Para lo demás, usa la *Lista de texto*.
 - La elección del vídeo es automática. Revisa las *dudosas* y corrige a mano si hace falta.
-- Depende de la web actual de `open.spotify.com`. Si Spotify la cambia, los selectores de `spotyurl/spotify.py` pueden necesitar ajustes.
+- Depende de las webs actuales de Spotify y Apple Music. Si cambian, `spotyurl/spotify.py` o `spotyurl/apple_music.py` pueden necesitar ajustes.
 
 ---
 
 ## Licencia
 
-MIT. Úsalo, modifícalo y compártelo libremente.
+[MIT](LICENSE) © 2026 Ezequiel Polanco. Úsalo, modifícalo y compártelo libremente, conservando el aviso de copyright.
