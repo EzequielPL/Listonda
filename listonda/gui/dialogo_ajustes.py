@@ -1,11 +1,13 @@
 """Diálogo de ajustes."""
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QCheckBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout, QGroupBox,
-    QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QSpinBox, QVBoxLayout,
+    QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QScrollArea, QSpinBox, QVBoxLayout, QWidget,
 )
 
 from .. import actualizar
+from ..download import MAX_SIMULTANEAS
 from .ajustes import DEFAULTS, Ajustes
 from .constantes import CACHE_PATH
 from .dialogo_actualizar import abrir_actualizar, texto_version
@@ -18,10 +20,10 @@ class DialogoAjustes(QDialog):
         super().__init__(parent)
         self.ajustes = ajustes
         self.setWindowTitle("Ajustes")
-        self.setMinimumWidth(480)
+        self.setMinimumWidth(560)
         self.grupos: list[QGroupBox] = []
 
-        self.mostrar_nav = QCheckBox("Mostrar el navegador durante la extracción (depuración)")
+        self.mostrar_nav = QCheckBox("Mostrar el navegador al leer la lista")
         self.mostrar_nav.setChecked(not ajustes["headless"])
         self.n_results = QSpinBox(minimum=1, maximum=10, value=ajustes["n_results"])
         self.plantilla = QLineEdit(ajustes["query_template"])
@@ -41,6 +43,15 @@ class DialogoAjustes(QDialog):
         self.clip.setChecked(ajustes["clipboard"])
         self.pausa = QDoubleSpinBox(minimum=0, maximum=10, singleStep=0.5, value=ajustes["pause"], suffix=" s")
         self.pausa.setToolTip("Espera entre una copia y la siguiente para que el gestor las detecte todas")
+        self.auto_descargar = QCheckBox("Descargar automáticamente al terminar de convertir")
+        self.auto_descargar.setToolTip("Las dudosas no se descargan solas: revísalas y pulsa «Descargar audio»")
+        self.auto_descargar.setChecked(ajustes["auto_download"])
+        self.simultaneas = QSpinBox(minimum=1, maximum=MAX_SIMULTANEAS, value=ajustes["simultaneas"])
+        self.simultaneas.setSuffix(f"  (de 1 a {MAX_SIMULTANEAS})")
+        self.simultaneas.setToolTip("Más descargas a la vez tardan menos, pero YouTube puede empezar a rechazarlas.\n"
+                                    "Si ves errores 403 o 429, baja este número.")
+        for numero in (self.simultaneas, self.n_results, self.scroll_pausa, self.fin_vueltas, self.pausa):
+            numero.lineEdit().setTextMargins(8, 0, 0, 0)   # Qt no aplica la hoja de estilos a este campo
         self.clip.toggled.connect(self.pausa.setEnabled)
         self.pausa.setEnabled(self.clip.isChecked())
         vaciar = QPushButton("Vaciar caché de búsquedas")
@@ -50,6 +61,9 @@ class DialogoAjustes(QDialog):
         carpetas.addRow("Carpeta de salida", self._fila_carpeta(self.carpeta, "Carpeta de salida"))
         carpetas.addRow("", self.auto_guardar)
         carpetas.addRow("Carpeta de audio", self._fila_carpeta(self.carpeta_audio, "Carpeta de audio"))
+        descargas = self._grupo("Descargas")
+        descargas.addRow("Descargas simultáneas", self.simultaneas)
+        descargas.addRow("", self.auto_descargar)
         portapapeles = self._grupo("Portapapeles (MediaHuman)")
         portapapeles.addRow("", self.clip)
         portapapeles.addRow("Pausa entre enlaces", self.pausa)
@@ -57,7 +71,10 @@ class DialogoAjustes(QDialog):
         busqueda.addRow("Búsqueda en YouTube", self.plantilla)
         busqueda.addRow("Candidatos por canción", self.n_results)
         busqueda.addRow("", self.usar_cache)
-        busqueda.addRow("", vaciar)
+        fila_vaciar = QHBoxLayout()
+        fila_vaciar.addWidget(vaciar)
+        fila_vaciar.addStretch(1)
+        busqueda.addRow("", fila_vaciar)
         avanzado = self._grupo("Avanzado")
         avanzado.addRow("Pausa de scroll", self.scroll_pausa)
         avanzado.addRow("Vueltas sin cambios para parar", self.fin_vueltas)
@@ -75,28 +92,48 @@ class DialogoAjustes(QDialog):
 
         botones = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)
         botones.button(QDialogButtonBox.Save).setText("Guardar")
+        botones.button(QDialogButtonBox.Save).setObjectName("primary")
         botones.button(QDialogButtonBox.Cancel).setText("Cancelar")
         botones.accepted.connect(self.accept)
         botones.rejected.connect(self.reject)
-        lay = QVBoxLayout(self)
-        lay.setSpacing(8)
+        # Los grupos se desplazan si no caben en la pantalla; Guardar y Cancelar quedan siempre a la vista
+        pagina = QWidget(objectName="paginaAjustes")
+        grupos = QVBoxLayout(pagina)
+        grupos.setContentsMargins(20, 0, 20, 8)
+        grupos.setSpacing(4)
         for grupo in self.grupos:
-            lay.addWidget(grupo)
-        lay.addSpacing(8)
+            grupos.addWidget(grupo)
+        grupos.addStretch(1)
+        zona = QScrollArea(widgetResizable=True)
+        zona.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        zona.setWidget(pagina)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(0)
+        lay.addWidget(zona, 1)
+        botones.setContentsMargins(20, 12, 20, 16)
         lay.addWidget(botones)
+        self.ensurePolished()
+        alto = pagina.sizeHint().height() + botones.sizeHint().height() + 12
+        self.resize(580, min(alto, self.screen().availableGeometry().height() - 80, 760))
 
     def _grupo(self, titulo: str) -> QFormLayout:
         """Crea un QGroupBox (se añade al diálogo en orden) y devuelve su formulario."""
         grupo = QGroupBox(titulo)
         form = QFormLayout(grupo)
         form.setVerticalSpacing(10)
+        form.setHorizontalSpacing(12)
+        form.setLabelAlignment(Qt.AlignLeft | Qt.AlignVCenter)
         self.grupos.append(grupo)
         return form
 
     def _fila_carpeta(self, campo: QLineEdit, titulo: str) -> QHBoxLayout:
         examinar = QPushButton("Examinar…")
+        campo.setAccessibleName(titulo)
+        examinar.setAccessibleName(f"Examinar: {titulo}")
         examinar.clicked.connect(lambda: self._elegir_carpeta(campo, titulo))
         fila = QHBoxLayout()
+        fila.setSpacing(8)
         fila.addWidget(campo, 1)
         fila.addWidget(examinar)
         return fila
@@ -120,6 +157,8 @@ class DialogoAjustes(QDialog):
         a["query_template"] = self.plantilla.text().strip() or DEFAULTS["query_template"]
         a["scroll_pause"] = self.scroll_pausa.value()
         a["end_rounds"] = self.fin_vueltas.value()
+        a["simultaneas"] = self.simultaneas.value()
+        a["auto_download"] = self.auto_descargar.isChecked()
         a["use_cache"] = self.usar_cache.isChecked()
         a["clipboard"] = self.clip.isChecked()
         a["pause"] = self.pausa.value()

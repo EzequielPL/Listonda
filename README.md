@@ -24,7 +24,9 @@ Pega el enlace de una playlist pública o no listada, o de un álbum de YouTube 
 python -m listonda "https://www.youtube.com/playlist?list=PLMC9KNkIncKtPzgY-5rmhvj7fax8fdxoj" --download
 ```
 
-Las canciones ya traen su vídeo, así que no se buscan. El artista y el título se deducen del título del vídeo y del canal; si el vídeo no sigue el formato habitual, pueden quedar mal separados. Los vídeos privados o eliminados se omiten. Las mezclas automáticas de YouTube (*Mix*) y las listas personales («Ver más tarde», «Me gusta») no se pueden importar.
+Las canciones ya traen su vídeo, así que no se buscan. El artista y el título se deducen del título del vídeo y del canal; si el vídeo no sigue el formato habitual, pueden quedar mal separados. Los vídeos privados o eliminados se omiten. Las listas personales («Ver más tarde», «Me gusta») no se pueden importar.
+
+Las **mezclas** automáticas (*Mix*, enlaces `watch?v=…&list=RD…`) son una radio sin fin que YouTube genera al momento: se importan las primeras 50 canciones, sin repetidas. Cada vez que las conviertas pueden salir otras, así que al actualizar una descarga nunca se mueven canciones a `Quitadas/`.
 
 ---
 
@@ -134,14 +136,17 @@ En Mac, los atajos usan **Cmd** (Cmd+C copia los enlaces seleccionados, Cmd+E el
   - Tus correcciones (enlace pegado, versión elegida o «marcar como correcta») se **recuerdan**: si vuelves a convertir la misma lista, esas canciones salen como *manual* con tu elección (requiere la caché de búsquedas activada en *Ajustes*).
   - Filtra por texto o por estado. Los contadores de arriba (*encontradas*, *dudosas*, *sin enlace*) también filtran al pulsarlos; otra pulsación vuelve a *Todas*.
   - **Revisar dudosas** recorre las dudosas una a una con el diálogo de versiones (*Saltar* la deja como está, *Terminar revisión* para). Con el filtro *Dudosas* puesto, al corregir una se selecciona la siguiente.
-- **Reintentar fallidas**, **Copiar todo** y el menú **Archivo**: *Abrir .csv…*, *Exportar* (`.txt`, `.csv`, `.m3u`) y *⟳ Actualizar descarga…*.
+- **Onda de la lista**: encima de la tabla, una barra por canción (en listas muy largas, cada barra agrupa varias). La altura es la duración y el color, el estado: las dudosas van en amarillo y huecas; las que no tienen enlace son un punto rojo. Pasa el ratón para ver cuál es y pulsa para ir a ella. Al descargar muestra el avance del audio.
+- **Reintentar fallidas**, **Copiar todo** y el menú **Archivo**: *Abrir .csv…*, *Exportar* (`.txt`, `.csv`, `.m3u`) y *Actualizar descarga…*.
 - **Abrir .csv** (menú *Archivo* o arrastrando el `.csv` a la ventana): carga el `.csv` que exporta esta app o el de [Exportify](https://exportify.net) (ver [Importar un .csv](#importar-un-csv-exportify)). Las canciones que ya traen enlace lo conservan; si no trae ninguno (Exportify), se buscan todas en YouTube automáticamente, como en una conversión. Si solo faltan algunas, pulsa **Reintentar fallidas** para buscarlas. El nombre de la lista es el del archivo.
-- **Recientes ▾** (arriba a la derecha): las últimas 10 listas convertidas desde un enlace o descargadas, con su fecha. Pulsar una vuelve a convertirla; las descargadas tienen además *⟳ Actualizar descarga* y *Abrir carpeta*. *Borrar recientes* vacía la lista.
-- **⟳ Actualizar descarga** (menú *Archivo* o *Recientes*): elige una carpeta ya descargada con la app y la [sincroniza](#sincronizar-una-carpeta-de-descargas) con su playlist sin más pasos: vuelve a leer la lista original (el enlace está guardado en la carpeta), busca en YouTube **solo las canciones nuevas** y las descarga en esa carpeta con su formato; las que ya estaban se renumeran si han cambiado de posición. Antes pregunta si quieres mover a `Quitadas/` las canciones que ya no están en la lista. Como con el botón *Descargar audio*, las dudosas también se descargan; el resumen final dice cuántas hay para revisar. Si la carpeta no se descargó con la app (o no guarda el enlace), usa *Convertir* + *Descargar audio*.
+- **Recientes** (arriba a la derecha): las últimas 10 listas convertidas desde un enlace o descargadas, con su fecha. Pulsar una vuelve a convertirla; las descargadas tienen además *Actualizar descarga* y *Abrir carpeta*. *Borrar recientes* vacía la lista. Las 5 últimas salen también en la pantalla inicial. El **Registro** se abre solo si algo falla.
+- **Actualizar descarga** (menú *Archivo* o *Recientes*): elige una carpeta ya descargada con la app y la [sincroniza](#sincronizar-una-carpeta-de-descargas) con su playlist sin más pasos: vuelve a leer la lista original (el enlace está guardado en la carpeta), busca en YouTube **solo las canciones nuevas** y las descarga en esa carpeta con su formato; las que ya estaban se renumeran si han cambiado de posición. Antes pregunta si quieres mover a `Quitadas/` las canciones que ya no están en la lista. Como con el botón *Descargar audio*, las dudosas también se descargan; el resumen final dice cuántas hay para revisar. Si la carpeta no se descargó con la app (o no guarda el enlace), usa *Convertir* + *Descargar audio*.
 - El `.txt` de enlaces se guarda en la carpeta **`enlaces/`** del proyecto (se cambia en *Ajustes*) con el **nombre de la playlist o álbum** (p. ej. `Mi playlist.txt`; si ya existe, `Mi playlist (2).txt`). Con *Lista de texto* se usa un nombre con la fecha.
-- **⬇ Descargar audio**: descarga las canciones con enlace en `<carpeta de audio>/<Nombre de la playlist>/01 - Artista - Título.mp3`. La carpeta de audio es, por defecto, **Música** (`C:\Users\<tú>\Music` en Windows, `~/Music` en macOS) y se cambia en *Ajustes*. Antes te deja cambiar el nombre de la carpeta y elegir el **formato**: `.mp3` (por defecto, compatible con todo) o `.m4a` (AAC, sin recomprimir). Se recuerda el último elegido. Las canciones que ya están en la carpeta en ese formato no se vuelven a descargar, aunque la playlist haya cambiado de orden (ver [Sincronizar una carpeta](#sincronizar-una-carpeta-de-descargas)). Si la carpeta ya tiene canciones que no están en la lista actual, el diálogo ofrece **moverlas a `Quitadas/`**. Al terminar se resume: «Descargadas X · ya estaban Y · renumeradas Z · quitadas W · fallidas V», y en la carpeta queda la lista de reproducción `<Nombre>.m3u8`.
+- **Descargar audio**: descarga las canciones con enlace en `<carpeta de audio>/<Nombre de la playlist>/01 - Artista - Título.mp3`. La carpeta de audio es, por defecto, **Música** (`C:\Users\<tú>\Music` en Windows, `~/Music` en macOS) y se cambia en *Ajustes*. Antes te deja cambiar el nombre de la carpeta y elegir el **formato**: `.mp3` (por defecto, compatible con todo) o `.m4a` (AAC, sin recomprimir). Se recuerda el último elegido. Las canciones que ya están en la carpeta en ese formato no se vuelven a descargar, aunque la playlist haya cambiado de orden (ver [Sincronizar una carpeta](#sincronizar-una-carpeta-de-descargas)). Si la carpeta ya tiene canciones que no están en la lista actual, el diálogo ofrece **moverlas a `Quitadas/`**. Al terminar se resume: «Descargadas X · ya estaban Y · renumeradas Z · quitadas W · fallidas V», y en la carpeta queda la lista de reproducción `<Nombre>.m3u8`.
   Cada archivo lleva sus **etiquetas**: título, artista(s), álbum, número de pista (posición en la playlist) y **carátula**. El álbum es el de Spotify; si la canción no lo trae, se usa el nombre de la playlist como álbum, con «Varios artistas» como artista del álbum (así la playlist aparece como un solo álbum en tu reproductor). La carátula es la de Spotify o, si no se puede obtener, la miniatura del vídeo de YouTube recortada a cuadrado.
-  Durante la descarga aparece la columna **Audio** con el estado de cada canción (*en cola*, *⬇ 45 %*, *convirtiendo…*, *etiquetando…*, *✓*, *ya existía* o *✗*; pasa el ratón por encima de ✗ para ver el motivo) y, bajo la entrada, la canción en curso y el tiempo estimado que queda («Descargando 3/40 · Artista – Título · quedan ~2 min»). La búsqueda en YouTube muestra igualmente la canción que se está buscando.
+  Durante la descarga aparece la columna **Audio** con el estado de cada canción (*en cola*, *45 %*, *convirtiendo…*, *etiquetando…*, *✓*, *ya existía* o *✗*; pasa el ratón por encima de ✗ para ver el motivo) y, bajo la entrada, la canción en curso y el tiempo estimado que queda («Descargando 3/40 · Artista – Título · quedan ~2 min»). La búsqueda en YouTube muestra igualmente la canción que se está buscando.
+- **Descargar al terminar** (casilla junto al enlace): cuando acaba una conversión, descarga el audio sin preguntar, con el último formato elegido. Las *dudosas* no se descargan solas: revísalas y pulsa *Descargar audio*. Si ya hay una carpeta de otra lista con el mismo nombre, crea `Nombre (2)`.
+- **Descargas simultáneas** (en *Ajustes*, de 1 a 5; por defecto 3). Con más van más rápido, pero YouTube puede empezar a rechazarlas: si ves errores 403 o 429, baja el número.
 - Mientras hay trabajo en curso, el botón **Cancelar** (o `Esc`) está junto a la barra de progreso. Al terminar una conversión o descarga con la ventana en segundo plano, la app te avisa (parpadea en la barra de tareas / rebota en el Dock).
 - **Copiar cada enlace al portapapeles**, con una pausa configurable entre copias, para MediaHuman.
 - **Ajustes**: carpeta de salida (`.txt`/`.csv`/`.m3u`; por defecto `enlaces/`), carpeta de audio (descargas), guardado automático del `.txt`, plantilla de búsqueda, número de candidatos, caché de búsquedas, parámetros de scroll y navegador visible (para depurar).
@@ -175,6 +180,7 @@ En Windows usa `.venv\Scripts\python` y en macOS `.venv/bin/python` (o `python3`
 | `--download` | Además, descarga el audio en `<carpeta de audio>/<Nombre de la playlist>/` |
 | `--format mp3\|m4a` | Formato del audio descargado (por defecto, `mp3`) |
 | `--audio-dir CARPETA` | Dónde crear la carpeta de audio (por defecto, Música; si no existe, el Escritorio) |
+| `--jobs N` | Canciones que se descargan a la vez, de 1 a 5 (por defecto, 1) |
 | `--sync CARPETA` | Sincroniza una carpeta ya descargada con su playlist (usa el enlace y el formato guardados en ella): descarga solo las nuevas y renumera las demás. Implica `--download` |
 | `--move-removed` | Mueve a la subcarpeta `Quitadas/` las canciones que ya no están en la lista |
 | `--csv ARCHIVO` | Lee las canciones de un `.csv` (exportado por esta app o por [Exportify](https://exportify.net)) en vez de Spotify. Las que ya traen enlace no se buscan |
@@ -250,13 +256,16 @@ listonda/
   manifiesto.py manifiesto .listonda.json de cada carpeta de descargas
   cli.py        línea de comandos
   assets/
-    icon.svg    icono de la app
+    icon.svg    icono de la app (flecha*.svg y marca-*.svg son de la hoja de estilos)
   gui/          interfaz PySide6 (python -m listonda.gui)
     __main__.py          python -m listonda.gui
     app.py               punto de entrada de la interfaz
     ventana.py           ventana principal
     dialogo_ajustes.py   diálogo de Ajustes
     dialogo_descarga.py  diálogo de Descargar audio (carpeta y formato)
+    onda.py              la lista en forma de onda y el dibujo de la pantalla vacía
+    panel_vacio.py       pantalla inicial: soltar una lista y listas recientes
+    iconos.py            iconos de línea con los colores del tema
     workers.py           hilos de trabajo (extracción, búsqueda, descarga)
     modelo.py            modelo de la tabla de canciones y su filtro
     tema.py              tema claro / oscuro

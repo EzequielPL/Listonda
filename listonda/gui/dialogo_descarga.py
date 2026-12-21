@@ -58,12 +58,15 @@ class DialogoDescarga(QDialog):
 
         self.botones = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         self.botones.button(QDialogButtonBox.Ok).setText("Descargar")
+        self.botones.button(QDialogButtonBox.Ok).setObjectName("primary")
         self.botones.button(QDialogButtonBox.Cancel).setText("Cancelar")
         self.botones.accepted.connect(self.accept)
         self.botones.rejected.connect(self.reject)
         self.nombre.textChanged.connect(self._validar)
 
         lay = QVBoxLayout(self)
+        lay.setContentsMargins(20, 20, 20, 16)
+        lay.setSpacing(10)
         lay.addLayout(fila_info)
         lay.addWidget(nota)
         if not con_ffmpeg:

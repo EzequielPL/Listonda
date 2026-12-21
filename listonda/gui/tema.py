@@ -1,6 +1,7 @@
 """Tema claro/oscuro: paletas y hoja de estilos (hoja: no importa otros módulos de gui)."""
 
 import sys
+from pathlib import Path
 from string import Template
 
 from PySide6.QtWidgets import QApplication, QWidget
@@ -10,20 +11,23 @@ from ..models import Status
 
 # ── Tema ─────────────────────────────────────────────────────────────────────
 
+# Tinta ciruela y naranja de carátula de casete. El naranja se reserva para la
+# acción principal y lo que está en curso; lo ya encontrado va en neutro para que
+# solo destaque lo que hay que revisar (dudosas y sin enlace).
 PALETAS = {
-    "dark": dict(bg="#0d131a", card="#151d26", alt="#19232e", input="#101821", border="#303e4c",
-                 text="#f1f6fb", muted="#a3b4c6", btn="#202d3a", btn_hover="#293949",
-                 sel="#173f39", accent="#40e5ae", accent_hover="#6aefc2", danger="#ff8598",
-                 on_accent="#082b23", handle="#526579",
+    "dark": dict(bg="#15121a", card="#1d1923", alt="#211c28", input="#110e15", border="#3a3244",
+                 text="#f4f0f7", muted="#b0a6ba", btn="#2b2533", btn_hover="#393143",
+                 sel="#462d2a", accent="#ff8f4a", accent_hover="#ffa76f", danger="#ff7b93",
+                 on_accent="#2a1206", handle="#7b6f87",
                  # Estados (contraste ≥ 4.5:1 sobre card/alt/input)
-                 st_pending="#a3b4c6", st_searching="#83bbff", st_ok="#40e5ae",
-                 st_doubtful="#ffbf63", st_failed="#ff8598", st_manual="#ceadff"),
-    "light": dict(bg="#f2f6f8", card="#ffffff", alt="#f6f9fb", input="#f8fafc", border="#d2dce4",
-                  text="#122335", muted="#526678", btn="#ffffff", btn_hover="#e8eff4",
-                  sel="#d6f5e9", accent="#007558", accent_hover="#00634a", danger="#be123c",
-                  on_accent="#ffffff", handle="#8799aa",
-                  st_pending="#526678", st_searching="#1d4ed8", st_ok="#007558",
-                  st_doubtful="#a84c08", st_failed="#be123c", st_manual="#7e22ce"),
+                 st_pending="#b0a6ba", st_searching="#ff9d60", st_ok="#ddd3e6",
+                 st_doubtful="#f5d060", st_failed="#ff7b93", st_manual="#c4a5ff"),
+    "light": dict(bg="#f3f1f5", card="#ffffff", alt="#faf8fb", input="#f8f6f9", border="#d5ceda",
+                  text="#211a29", muted="#655b70", btn="#e9e5ed", btn_hover="#ddd7e3",
+                  sel="#ffe5d4", accent="#b8430a", accent_hover="#983607", danger="#b91540",
+                  on_accent="#ffffff", handle="#867b91",
+                  st_pending="#655b70", st_searching="#b8430a", st_ok="#4a4054",
+                  st_doubtful="#7a5800", st_failed="#b91540", st_manual="#7526c9"),
 }
 
 _CLAVE_ESTADO = {
@@ -38,70 +42,95 @@ def colores_estado(tema: str) -> dict[Status, str]:
     return {estado: paleta[clave] for estado, clave in _CLAVE_ESTADO.items()}
 
 
+# Escala: texto 13 · entrada 15 · títulos 20. Radios: 8 en controles, 12 en superficies.
+# La profundidad va por tono de superficie; los bordes, solo en campos y menús.
 QSS = Template("""
 * { font-family: $font; font-size: 13px; }
 QMainWindow, QDialog, QWidget#root { background: $bg; }
 QWidget { color: $text; }
-QToolTip { background: $card; color: $text; border: 1px solid $border; padding: 6px; }
-QFrame#card, QFrame#emptyPanel { background: $card; border: 1px solid $border; border-radius: 14px; }
+QToolTip { background: $btn; color: $text; border: 1px solid $border; padding: 6px; }
+QFrame#card, QFrame#emptyPanel { background: $card; border: 2px solid $card; border-radius: 12px; }
 QFrame#card[drop="true"], QFrame#emptyPanel[drop="true"] { background: $sel; border: 2px dashed $accent; }
 QFrame#aviso { background: $alt; border: 1px solid $st_doubtful; border-radius: 8px; }   /* yt-dlp antiguo */
-QLabel#title { font-size: 24px; font-weight: 700; }
-QLabel#subtitle, QLabel#muted { color: $muted; }
-QLabel#emptyTitle { font-size: 20px; font-weight: 600; }
+QLabel#title { font-family: $font_titulo; font-size: 20px; font-weight: 700; }
+QLabel#muted { color: $muted; }
+QLabel#fase { font-size: 14px; font-weight: 600; }
+QLabel#heading { font-family: $font_titulo; font-size: 16px; font-weight: 600; }
+QLabel#emptyTitle { font-family: $font_titulo; font-size: 20px; font-weight: 600; }
 QLabel#empty { color: $muted; font-size: 14px; }
-QLabel#chip { background: $input; border-radius: 11px; padding: 3px 11px; }
-QLabel#chip:hover { background: $btn_hover; }   /* los chips filtran la tabla al pulsarlos */
-QLabel#chip[activo="true"] { background: $sel; border: 1px solid $accent; padding: 2px 10px; }
+QLabel#seccion { color: $muted; font-weight: 600; }
+QLabel#nombreReciente { font-weight: 600; }
+QFrame#reciente { border: none; border-top: 1px solid $border; }
 
 QLineEdit, QPlainTextEdit, QComboBox, QSpinBox, QDoubleSpinBox {
-    background: $input; border: 1px solid $border; border-radius: 8px; padding: 6px 10px;
+    background: $input; border: 1px solid $border; border-radius: 8px; padding: 7px 10px;
     selection-background-color: $accent; selection-color: $on_accent; placeholder-text-color: $muted;
 }
-QLineEdit#sourceUrl, QPushButton#paste { padding: 9px 14px; font-size: 14px; }
+QLineEdit#sourceUrl { padding: 0 14px; font-size: 15px; }
+QPushButton#paste { padding: 0 14px; font-size: 14px; }
 QLineEdit:focus, QPlainTextEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus { border-color: $accent; }
-QAbstractSpinBox QLineEdit { background: transparent; border: none; padding: 0 0 0 10px; }
+QLineEdit:disabled, QPlainTextEdit:disabled, QComboBox:disabled, QAbstractSpinBox:disabled { color: $muted; }
+QAbstractSpinBox QLineEdit { background: transparent; border: none; padding: 0; }
+QTableView QLineEdit { border-radius: 0; padding: 0 6px; }   /* editor de la celda del enlace */
 QAbstractSpinBox::up-button, QAbstractSpinBox::down-button {
     subcontrol-origin: border; width: 0px; border: none;   /* sin flechas: rueda o teclado */
 }
 QLineEdit[state="invalid"] { border-color: $danger; }
 QLineEdit[state="valid"] { border-color: $accent; }
-QComboBox::drop-down { border: none; width: 22px; }
+QPlainTextEdit#log { background: $card; border-color: $card; color: $muted; }
+QComboBox::drop-down { border: none; width: 26px; }
+QComboBox::down-arrow { image: url("$flecha"); width: 12px; height: 12px; }
 QComboBox QAbstractItemView { background: $card; border: 1px solid $border; selection-background-color: $sel; selection-color: $text; }
 
 QPushButton, QToolButton {
-    background: $btn; border: 1px solid $border; border-radius: 8px; padding: 7px 14px;
+    background: $btn; border: 2px solid transparent; border-radius: 8px; padding: 7px 13px;
 }
 QPushButton:hover, QToolButton:hover { background: $btn_hover; }
+QPushButton:pressed, QToolButton:pressed { background: $sel; }
 QPushButton:disabled, QToolButton:disabled { color: $muted; background: $alt; }
-QToolButton::menu-indicator { image: none; }
-QPushButton#primary {
-    background: $accent; color: $on_accent; border: 1px solid transparent;
-    font-size: 14px; font-weight: 600; padding: 9px 24px;
+QToolButton { padding-right: 27px; }   /* todos abren un menú */
+QToolButton::menu-indicator {
+    image: url("$flecha"); width: 12px; height: 12px;
+    subcontrol-origin: padding; subcontrol-position: center right; right: 10px;
 }
+QPushButton#primary { background: $accent; color: $on_accent; font-weight: 600; padding: 7px 17px; }
+QPushButton#primary[grande="true"] { font-size: 15px; padding: 0 26px; }
 QPushButton#primary:hover { background: $accent_hover; }
-QPushButton#primary:disabled { background: $alt; color: $muted; border-color: $border; }
-QPushButton#ghost, QToolButton#ghost { background: transparent; border: 1px solid transparent; padding: 6px 10px; }
-QPushButton#cancelar { color: $danger; padding: 4px 12px; }
-QPushButton#ghost:hover, QToolButton#ghost:hover, QPushButton#ghost:checked { background: $btn_hover; }
-QPushButton#segment { border-radius: 0; padding: 6px 16px; background: $input; }
-QPushButton#segment[pos="left"] { border-top-left-radius: 8px; border-bottom-left-radius: 8px; }
-QPushButton#segment[pos="right"] { border-top-right-radius: 8px; border-bottom-right-radius: 8px; border-left: none; }
+QPushButton#primary:pressed { background: $accent; }
+/* Con una lista en la tabla, la acción principal pasa a ser «Descargar audio» */
+QPushButton#primary[discreto="true"] { background: $btn; color: $text; }
+QPushButton#primary[discreto="true"]:hover { background: $btn_hover; }
+QPushButton#primary:disabled, QPushButton#primary[discreto="true"]:disabled { background: $btn; color: $muted; }
+QPushButton#ghost, QToolButton#ghost { background: transparent; }
+QPushButton#cancelar { background: transparent; color: $danger; padding: 4px 11px; }
+QPushButton#ghost:hover, QToolButton#ghost:hover, QPushButton#ghost:checked, QPushButton#cancelar:hover {
+    background: $btn_hover;
+}
+/* Los contadores filtran la tabla; el activo queda marcado. En los estados :checked no se
+   cambia el grosor de la letra: Qt mide el botón con el normal y el texto saldría cortado */
+QPushButton#chip { background: transparent; padding: 4px 8px; }
+QPushButton#chip:hover { background: $btn_hover; }
+QPushButton#chip:checked { background: $sel; border-color: $sel; }
+QPushButton#segment { background: transparent; color: $muted; padding: 5px 11px; font-weight: 600; }
 QPushButton#segment:hover { background: $btn_hover; }
-QPushButton#segment:checked { background: $sel; color: $st_ok; font-weight: 600; }
+QPushButton#segment:checked { background: $btn; color: $text; }
 QPushButton:focus, QToolButton:focus, QPushButton#ghost:focus, QToolButton#ghost:focus,
-QPushButton#segment:focus, QCheckBox:focus::indicator { border-color: $accent; }
-QPushButton#primary:focus { border-color: $on_accent; }
+QPushButton#segment:focus, QPushButton#chip:focus, QCheckBox:focus::indicator { border-color: $accent; }
+QPushButton#primary:focus { border-color: $text; }
 
 QTableView {
-    background: $card; alternate-background-color: $alt; border: 1px solid $border; border-radius: 12px;
+    background: $card; border: 2px solid $card; border-radius: 12px;
     gridline-color: transparent; selection-background-color: $sel; selection-color: $text; outline: 0;
 }
 QTableView::item { padding: 4px 8px; border: none; }
+QHeaderView { background: transparent; }
 QHeaderView::section {
-    background: $alt; color: $muted; border: none; border-bottom: 1px solid $border;
-    padding: 8px; font-weight: 600;
+    background: $card; color: $muted; border: none; border-bottom: 1px solid $border;
+    padding: 11px 11px 8px 11px; font-size: 12px;
 }
+QHeaderView::up-arrow, QHeaderView::down-arrow { width: 10px; height: 10px; subcontrol-origin: padding; subcontrol-position: top center; }
+QHeaderView::up-arrow { image: url("$arriba"); }
+QHeaderView::down-arrow { image: url("$flecha"); }
 QTableCornerButton::section { background: $card; border: none; }
 QScrollBar:vertical { background: transparent; width: 12px; margin: 3px; }
 QScrollBar::handle:vertical { background: $handle; border-radius: 3px; min-height: 30px; }
@@ -110,16 +139,17 @@ QScrollBar::handle:horizontal { background: $handle; border-radius: 3px; min-wid
 QScrollBar::handle:hover { background: $muted; }
 QScrollBar::add-line, QScrollBar::sub-line { height: 0; width: 0; }
 QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
-QGroupBox { border: 1px solid $border; border-radius: 10px; margin-top: 14px; padding: 12px 10px 8px 10px; }
-QGroupBox::title { subcontrol-origin: margin; left: 12px; padding: 0 4px; color: $muted; }
+QGroupBox { background: $card; border: none; border-radius: 12px; margin-top: 28px; padding: 10px; font-weight: 600; }
+QGroupBox::title { subcontrol-origin: margin; left: 2px; top: 6px; color: $text; }
 
-QProgressBar { background: $input; border: none; border-radius: 4px; max-height: 8px; }
-QProgressBar::chunk { background: $accent; border-radius: 4px; }
+QProgressBar { background: $btn; border: none; border-radius: 2px; max-height: 4px; }
+QProgressBar::chunk { background: $accent; border-radius: 2px; }
 QCheckBox { spacing: 8px; }
-QCheckBox::indicator { width: 16px; height: 16px; border-radius: 4px; border: 1px solid $border; background: $input; }
-QCheckBox::indicator:checked { background: $accent; border-color: $accent; }
+QCheckBox::indicator { width: 16px; height: 16px; border-radius: 4px; border: 1px solid $handle; background: $input; }
+QCheckBox::indicator:checked { background: $accent; border-color: $accent; image: url("$marca"); }
+QScrollArea, QWidget#paginaAjustes { background: $bg; border: none; }
 QMenu { background: $card; border: 1px solid $border; border-radius: 8px; padding: 4px; }
-QMenu::item { padding: 6px 18px; border-radius: 6px; }
+QMenu::item { padding: 7px 18px; border-radius: 6px; }
 QMenu::item:selected { background: $sel; }
 QMenu::item:disabled { color: $muted; }
 QMenu::separator { height: 1px; background: $border; margin: 4px 8px; }
@@ -129,14 +159,28 @@ QMenu::separator { height: 1px; background: $border; margin: 4px 8px; }
 # Fuente del sistema en cada plataforma (tamaños en px para que se vean igual en Windows y macOS)
 if sys.platform == "win32":
     FUENTE = '"Segoe UI Variable Text", "Segoe UI", sans-serif'
+    FUENTE_TITULO = '"Segoe UI Variable Display", "Segoe UI", sans-serif'
 elif sys.platform == "darwin":
-    FUENTE = '".AppleSystemUIFont", "Helvetica Neue", sans-serif'
+    FUENTE = FUENTE_TITULO = '".AppleSystemUIFont", "Helvetica Neue", sans-serif'
 else:
-    FUENTE = "sans-serif"
+    FUENTE = FUENTE_TITULO = "sans-serif"
+
+ASSETS = Path(__file__).resolve().parent.parent / "assets"
+_activo = "dark"   # último tema aplicado: lo usan los iconos y la onda, que se pintan a mano
+
+
+def paleta() -> dict[str, str]:
+    """Paleta del tema aplicado."""
+    return PALETAS[_activo]
 
 
 def aplicar_tema(app: QApplication, tema: str):
-    app.setStyleSheet(QSS.substitute(PALETAS.get(tema, PALETAS["dark"]), font=FUENTE))
+    global _activo
+    _activo = tema if tema in PALETAS else "dark"
+    app.setStyleSheet(QSS.substitute(
+        paleta(), font=FUENTE, font_titulo=FUENTE_TITULO,
+        flecha=(ASSETS / "flecha.svg").as_posix(), arriba=(ASSETS / "flecha-arriba.svg").as_posix(),
+        marca=(ASSETS / f"marca-{_activo}.svg").as_posix()))
 
 
 def repolish(w: QWidget):

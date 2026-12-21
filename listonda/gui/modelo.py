@@ -3,7 +3,7 @@
 from bisect import bisect_left
 
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, QSortFilterProxyModel, Qt, Signal
-from PySide6.QtGui import QColor
+from PySide6.QtGui import QColor, QFont
 
 from ..download import (
     ESTADO_COLA, ESTADO_CONVIRTIENDO, ESTADO_DESCARGANDO, ESTADO_ERROR, ESTADO_ETIQUETANDO, ESTADO_EXISTE,
@@ -12,7 +12,7 @@ from ..download import (
 from ..models import Status, Track, fmt_duration
 from ..youtube import url_youtube, youtube_id
 from .constantes import ETIQUETA_ESTADO
-from .tema import colores_estado
+from .tema import PALETAS, colores_estado
 
 
 # ── Modelo de la tabla ───────────────────────────────────────────────────────
@@ -28,7 +28,7 @@ ORDEN_ESTADO = {s: i for i, s in enumerate(
 def texto_audio(estado: str, pct: float) -> str:
     """Texto de la columna Audio para un estado de download.ESTADOS_AUDIO."""
     if estado == ESTADO_DESCARGANDO:
-        return f"⬇ {pct:.0f} %"
+        return f"{pct:.0f} %"
     return {
         ESTADO_COLA: "en cola", ESTADO_CONVIRTIENDO: "convirtiendo…", ESTADO_ETIQUETANDO: "etiquetando…",
         ESTADO_OK: "✓", ESTADO_EXISTE: "ya existía", ESTADO_ERROR: "✗",
@@ -47,13 +47,14 @@ class TrackTableModel(QAbstractTableModel):
         # Descarga de audio por fila (fila = índice en la lista que recibe download_tracks)
         self.audio: dict[int, tuple[str, float]] = {}
         self.motivos_audio: dict[int, str] = {}   # fila -> motivo del fallo de descarga
-        self.colores = colores_estado(tema)
+        self.set_tema(tema)
         self.editable = True   # False mientras hay trabajo en curso (el hilo sobrescribiría la edición)
 
     def set_tema(self, tema: str):
         self.colores = colores_estado(tema)
+        self.color_apoyo = QColor(PALETAS.get(tema, PALETAS["dark"])["muted"])
         if self.tracks:
-            self.dataChanged.emit(self.index(0, self.COL_ESTADO), self.index(len(self.tracks) - 1, self.COL_AUDIO),
+            self.dataChanged.emit(self.index(0, 0), self.index(len(self.tracks) - 1, self.columnCount() - 1),
                                   [Qt.ForegroundRole])
 
     def rowCount(self, parent=QModelIndex()):
@@ -65,6 +66,9 @@ class TrackTableModel(QAbstractTableModel):
     def headerData(self, section, orientation, role=Qt.DisplayRole):
         if orientation == Qt.Horizontal and role == Qt.DisplayRole:
             return self.COLUMNAS[section]
+        if orientation == Qt.Horizontal and role == Qt.TextAlignmentRole:
+            derecha = section in (self.COL_NUM, self.COL_DURACION)   # como sus datos
+            return int((Qt.AlignRight if derecha else Qt.AlignLeft) | Qt.AlignVCenter)
         return None
 
     def _orden(self, row: int, t: Track, col: int):
@@ -86,6 +90,8 @@ class TrackTableModel(QAbstractTableModel):
         t = self.tracks[row]
         if role in (Qt.DisplayRole, Qt.EditRole):
             audio = self.audio.get(row)
+            if role == Qt.DisplayRole and col == self.COL_ENLACE and (video := youtube_id(t.youtube_url)):
+                return f"youtu.be/{video}"   # cabe en la columna; al editar o copiar va el enlace completo
             return [
                 row + 1, t.title, t.artist, fmt_duration(t.duration_s),
                 f"●  {ETIQUETA_ESTADO[t.status]}", texto_audio(*audio) if audio else "",
@@ -100,6 +106,12 @@ class TrackTableModel(QAbstractTableModel):
             clave = {ESTADO_OK: Status.OK, ESTADO_EXISTE: Status.OK, ESTADO_ERROR: Status.FAILED,
                      ESTADO_COLA: Status.PENDING}.get(estado, Status.SEARCHING)
             return QColor(self.colores[clave])
+        if role == Qt.ForegroundRole and col in (self.COL_NUM, self.COL_DURACION, self.COL_VIDEO, self.COL_ENLACE):
+            return self.color_apoyo   # datos de apoyo: mandan el título y el artista
+        if role == Qt.FontRole and col == self.COL_TITULO:
+            fuente = QFont()
+            fuente.setWeight(QFont.DemiBold)
+            return fuente
         if role == Qt.ToolTipRole:
             if col == self.COL_AUDIO:
                 if self.audio.get(row, ("",))[0] == ESTADO_ERROR:

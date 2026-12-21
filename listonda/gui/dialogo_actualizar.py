@@ -65,7 +65,7 @@ class DialogoActualizar(QDialog):
         self.setWindowTitle("Actualizar yt-dlp")
         self.setMinimumSize(560, 380)
 
-        self.lbl_version = QLabel(f"Versión actual: {self.version_antes or 'no instalada'}")
+        self.lbl_version = QLabel(f"Versión actual: {self.version_antes or 'no instalada'}", objectName="heading")
         self.lbl_estado = QLabel("Actualizando yt-dlp…", objectName="muted")
         self.lbl_estado.setWordWrap(True)
         self.barra = QProgressBar(textVisible=False, minimum=0, maximum=0)   # indeterminada
@@ -82,6 +82,7 @@ class DialogoActualizar(QDialog):
         self.btn_cerrar.clicked.connect(self.reject)
 
         lay = QVBoxLayout(self)
+        lay.setContentsMargins(20, 20, 20, 16)
         lay.setSpacing(10)
         lay.addWidget(self.lbl_version)
         lay.addWidget(self.lbl_estado)

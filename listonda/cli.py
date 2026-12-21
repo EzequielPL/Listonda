@@ -15,7 +15,7 @@ from .youtube import YouTubeMatcher
 
 
 def _descargar(tracks: list[Track], carpeta: Path, formato: str = "mp3", album: str = "",
-               origen: str = "", mover_quitadas: bool = False) -> None:
+               origen: str = "", mover_quitadas: bool = False, simultaneas: int = 1) -> None:
     """Descarga el audio en `carpeta` (etiquetado con `album`). Ctrl+C cancela de forma limpia."""
     from .download import CARPETA_QUITADAS, download_tracks, pista_error
 
@@ -33,7 +33,7 @@ def _descargar(tracks: list[Track], carpeta: Path, formato: str = "mp3", album: 
             # Lista completa: la numeración de los archivos es la posición en la playlist
             resultado["r"] = download_tracks(tracks, carpeta, on_log=print, cancel=cancel,
                                            formato=formato, album=album, origen=origen,
-                                           mover_quitadas=mover_quitadas)
+                                           mover_quitadas=mover_quitadas, simultaneas=simultaneas)
         except Exception as e:
             resultado["error"] = e
 
@@ -91,6 +91,8 @@ def main(argv: list[str] | None = None) -> int:
                     help="Dónde crear la carpeta de audio (por defecto, Música)")
     ap.add_argument("--format", choices=["mp3", "m4a"], default=None, dest="audio_format",
                     help="Formato del audio descargado (por defecto, mp3; con --sync, el de la carpeta)")
+    ap.add_argument("--jobs", type=int, choices=range(1, 6), default=1, metavar="N",
+                    help="Canciones que se descargan a la vez, de 1 a 5 (1)")
     ap.add_argument("--sync", type=Path, metavar="CARPETA",
                     help="Sincroniza una carpeta ya descargada con su playlist: descarga solo las "
                          "nuevas y renumera las demás (implica --download)")
@@ -218,7 +220,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.download:
         _descargar(tracks, carpeta, formato, album=nombre, origen=url,
-                   mover_quitadas=args.move_removed)
+                   mover_quitadas=args.move_removed, simultaneas=args.jobs)
     return 0
 
 

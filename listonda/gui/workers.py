@@ -153,8 +153,10 @@ class DownloadWorker(Worker):
         super().__init__(opts, mover_quitadas=mover_quitadas)
         self.tracks, self.folder, self.album, self.origen = tracks, folder, album, origen
         self.formato = formato or opts["audio_format"]   # «Actualizar descarga» usa el de la carpeta
+        self.simultaneas = opts["simultaneas"]
         self.result = None   # DownloadResult al terminar (None si hubo error)
-        self.dudosas = 0     # dudosas de la lista (se recuerdan en el resumen de «Actualizar descarga»)
+        self.dudosas = 0     # dudosas de la lista (se recuerdan en el resumen)
+        self.sin_dudosas = False   # descarga automática: las dudosas no se han descargado
 
     def run(self):
         from ..download import download_tracks
@@ -172,6 +174,7 @@ class DownloadWorker(Worker):
                 on_track=self.audio_estado.emit,
                 origen=self.origen,
                 mover_quitadas=self.mover_quitadas,
+                simultaneas=self.simultaneas,
             )
         except Exception as e:
             self.log.emit(traceback.format_exc())

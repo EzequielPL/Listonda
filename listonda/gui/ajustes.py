@@ -23,10 +23,11 @@ DEFAULTS = {
     # Música del sistema (Windows y macOS); Qt respeta la carpeta si está redirigida (OneDrive)
     "audio_dir": QStandardPaths.writableLocation(QStandardPaths.MusicLocation) or str(music_dir()),
     "audio_format": "mp3",   # clave de download.FORMATOS_AUDIO; se recuerda la última elegida
+    "auto_download": False,  # descargar el audio al terminar de convertir, sin preguntar
+    "simultaneas": 3,        # canciones que se descargan a la vez (1 a download.MAX_SIMULTANEAS)
     "theme": "dark",
     # Estado de la ventana
     "input_mode": 0,      # 0 = enlace de Spotify, 1 = lista de texto
-    "log_open": False,
     "header_cols": 0,     # columnas de la tabla al guardar ui/header (si cambian, no se restaura)
 }
 

@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
 )
 
 from ..models import Status, Track, fmt_duration
+from .iconos import poner_icono
 from .tema import colores_estado
 from .workers import CandidatosWorker
 
@@ -59,19 +60,21 @@ class DialogoCandidatos(QDialog):
         self.resize(760, 380)
 
         duracion = f" · {fmt_duration(track.duration_s)} en la lista" if track.duration_s else ""
-        cabecera = QLabel(f"<b>{html.escape(track.label)}</b>{html.escape(duracion)}", wordWrap=True)
+        cabecera = QLabel(html.escape(track.label + duracion), objectName="heading", wordWrap=True)
         self.lbl_estado = QLabel(objectName="muted", wordWrap=True)
 
         self.tabla = QTableWidget(0, len(self.COLUMNAS))
         self.tabla.setHorizontalHeaderLabels(self.COLUMNAS)
+        for col in range(len(self.COLUMNAS)):   # encabezados alineados como sus datos
+            self.tabla.horizontalHeaderItem(col).setTextAlignment(
+                (Qt.AlignRight if col in (2, 3) else Qt.AlignLeft) | Qt.AlignVCenter)
         self.tabla.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.tabla.setSelectionMode(QAbstractItemView.SingleSelection)
         self.tabla.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        self.tabla.setAlternatingRowColors(True)
         self.tabla.setShowGrid(False)
         self.tabla.setWordWrap(False)
         self.tabla.verticalHeader().setVisible(False)
-        self.tabla.verticalHeader().setDefaultSectionSize(32)
+        self.tabla.verticalHeader().setDefaultSectionSize(36)
         hh = self.tabla.horizontalHeader()
         hh.setHighlightSections(False)
         hh.setSectionResizeMode(0, QHeaderView.Stretch)
@@ -82,10 +85,12 @@ class DialogoCandidatos(QDialog):
         self.tabla.doubleClicked.connect(lambda _i: self._usar())
         self.tabla.itemSelectionChanged.connect(self._actualizar_botones)
 
-        self.btn_escuchar = QPushButton("▶  Escuchar")
+        self.btn_escuchar = QPushButton("Escuchar")
+        poner_icono(self.btn_escuchar, "escuchar")
         self.btn_escuchar.setToolTip("Abre el vídeo en el navegador")
         self.btn_escuchar.clicked.connect(self._escuchar)
         buscar = QPushButton("Buscar a mano…")
+        poner_icono(buscar, "buscar")
         buscar.setToolTip("Abre la búsqueda en YouTube (luego pega el enlace en la celda)")
         buscar.clicked.connect(self._buscar_a_mano)
         self.btn_usar = QPushButton("Usar esta versión", objectName="primary")
@@ -107,6 +112,8 @@ class DialogoCandidatos(QDialog):
         botones.addWidget(self.btn_usar)
 
         lay = QVBoxLayout(self)
+        lay.setContentsMargins(20, 20, 20, 16)
+        lay.setSpacing(10)
         lay.addWidget(cabecera)
         lay.addWidget(self.lbl_estado)
         lay.addWidget(self.tabla, 1)
