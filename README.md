@@ -1,18 +1,28 @@
-# Spotify y Apple Music → YouTube URL
+# Spotify, Apple Music y YouTube → enlaces y audio
 
-Aplicación de escritorio (y CLI) que importa las canciones de una playlist o álbum público de Spotify o Apple Music, busca cada una en YouTube y te da los enlaces: en una tabla revisable, copiados uno a uno al portapapeles (ideal para MediaHuman) y exportables a `.txt`, `.csv` o `.m3u`.
+Aplicación de escritorio (y CLI) que importa las canciones de una playlist o álbum público de Spotify, Apple Music o YouTube, busca cada una en YouTube y te da los enlaces: en una tabla revisable, copiados uno a uno al portapapeles (ideal para MediaHuman) y exportables a `.txt`, `.csv` o `.m3u`.
 
-> No requiere claves de API. Usa Playwright para Spotify, los metadatos públicos para Apple Music y yt-dlp para buscar en YouTube.
+> No requiere claves de API. Usa Playwright para Spotify, los metadatos públicos para Apple Music y yt-dlp para YouTube.
 
 ### Apple Music
 
-En Apple Music, abre un álbum o una playlist pública, selecciona **Compartir → Copiar enlace** y pégalo en **Spotify o Apple Music**. También puedes arrastrarlo a la ventana o usar la consola.
+En Apple Music, abre un álbum o una playlist pública, selecciona **Compartir → Copiar enlace** y pégalo en **Enlace de la lista**. También puedes arrastrarlo a la ventana o usar la consola.
 
 ```bash
 python -m spotyurl "https://music.apple.com/us/playlist/todays-hits/pl.f4d106fed2bd41149aaacabb233eb5eb" --no-clipboard
 ```
 
 La app lee la página pública sin iniciar sesión. Si Apple muestra menos canciones de las que anuncia, la importación se detiene antes de sincronizar. Los enlaces a canciones individuales, las bibliotecas privadas y las listas que requieren iniciar sesión quedan fuera de esta función. El audio descargado procede de YouTube.
+
+### Playlists de YouTube
+
+Pega el enlace de una playlist pública o no listada, o de un álbum de YouTube Music (`youtube.com/playlist?list=…`, `music.youtube.com/playlist?list=…` o un vídeo abierto dentro de una playlist, `watch?v=…&list=…`).
+
+```bash
+python -m spotyurl "https://www.youtube.com/playlist?list=PLMC9KNkIncKtPzgY-5rmhvj7fax8fdxoj" --download
+```
+
+Las canciones ya traen su vídeo, así que no se buscan. El artista y el título se deducen del título del vídeo y del canal; si el vídeo no sigue el formato habitual, pueden quedar mal separados. Los vídeos privados o eliminados se omiten. Las mezclas automáticas de YouTube (*Mix*) y las listas personales («Ver más tarde», «Me gusta») no se pueden importar.
 
 ---
 
@@ -35,7 +45,7 @@ La app lee la página pública sin iniciar sesión. Si Apple muestra menos canci
 ## ¿Cómo funciona?
 
 ```
-Spotify o Apple Music            ─┐
+Spotify, Apple Music o YouTube   ─┐
 Lista de texto "Artista - Título" ─┤
                                  ▼
         Lectura de los metadatos públicos de la lista
@@ -110,7 +120,7 @@ O con doble clic (usan el entorno virtual `Spoty_to_you-rl/`; si no existe, te p
 
 En Mac, los atajos usan **Cmd** (Cmd+C copia los enlaces seleccionados, Cmd+E elige otra versión, Cmd+, abre los Ajustes y la tecla de borrar quita filas).
 
-- **Spotify o Apple Music**. Para Spotify, pega una playlist o un álbum (`/playlist/…`, `/album/…`, `/intl-es/…`, `spotify:playlist:…`). El campo te indica si el enlace es válido.
+- **Enlace de la lista** (Spotify, Apple Music o YouTube). Para Spotify, pega una playlist o un álbum (`/playlist/…`, `/album/…`, `/intl-es/…`, `spotify:playlist:…`). El campo te indica si el enlace es válido.
 - **Lista de texto**: pega canciones con formato `Artista - Título`, una por línea. Sirve para playlists privadas o cuando Spotify cambia su web.
 - **Tabla**: las canciones aparecen en vivo mientras se extraen y cambian de estado:
   `pendiente → buscando → encontrada / dudosa / sin match / manual`.
@@ -180,7 +190,7 @@ python -m spotyurl --csv "Mi playlist.csv" --download
 
 ### Sincronizar una carpeta de descargas
 
-Cada carpeta de descargas guarda un manifiesto oculto, **`.spotyurl.json`**, con el enlace de origen de la lista, el formato y, por cada canción (identificada por su ID de Spotify o Apple Music), su archivo y el vídeo de YouTube con el que se descargó (y si lo elegiste a mano). Gracias a él, volver a descargar la misma playlist es una **sincronización**:
+Cada carpeta de descargas guarda un manifiesto oculto, **`.spotyurl.json`**, con el enlace de origen de la lista, el formato y, por cada canción (identificada por su ID de Spotify, Apple Music o YouTube), su archivo y el vídeo de YouTube con el que se descargó (y si lo elegiste a mano). Gracias a él, volver a descargar la misma playlist es una **sincronización**:
 
 - **Solo se descarga lo nuevo.** Las canciones que ya están en la carpeta no se vuelven a descargar aunque la playlist haya cambiado de orden, se hayan quitado filas o se hayan añadido canciones. Tampoco se vuelven a buscar en YouTube: se reutiliza el enlace guardado.
 - **Renumeración.** Si una canción cambia de posición, su archivo se renombra al número nuevo (`03 - …` pasa a `01 - …`) y se actualiza su número de pista. Los intercambios (la 01 pasa a 02 y la 02 a 01) se hacen sin pisar archivos.
@@ -268,7 +278,7 @@ Tests: `python -m pytest`. GitHub Actions los ejecuta en Windows y macOS en cada
 
 ## Limitaciones
 
-- Solo playlists y álbumes **públicos** de Spotify o Apple Music. Para lo demás, usa la *Lista de texto*.
+- Solo playlists y álbumes **públicos** de Spotify, Apple Music o YouTube. Para lo demás, usa la *Lista de texto*.
 - La elección del vídeo es automática. Revisa las *dudosas* y corrige a mano si hace falta.
 - Depende de las webs actuales de Spotify y Apple Music. Si cambian, `spotyurl/spotify.py` o `spotyurl/apple_music.py` pueden necesitar ajustes.
 

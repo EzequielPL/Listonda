@@ -20,7 +20,8 @@ FORMATOS = {
 IMPORTABLES = {"csv": "Hoja de cálculo (*.csv)"}
 
 CABECERAS_CSV = ["#", "titulo", "artista", "album", "duracion", "estado",
-                 "puntuacion", "youtube_url", "youtube_titulo", "spotify_id", "apple_music_id"]
+                 "puntuacion", "youtube_url", "youtube_titulo", "spotify_id", "apple_music_id",
+                 "youtube_id"]
 # Estados que tienen sentido con enlace / sin enlace al importar
 _ESTADOS_CON_ENLACE = {Status.OK, Status.DOUBTFUL, Status.MANUAL}
 _ESTADOS_SIN_ENLACE = {Status.PENDING, Status.FAILED}
@@ -73,7 +74,7 @@ def to_csv(tracks: list[Track], path: Path) -> int:
         for i, t in enumerate(tracks, 1):
             w.writerow([i, t.title, t.artist, t.album, fmt_duration(t.duration_s), t.status.value,
                         "" if t.score is None else t.score, t.youtube_url, t.youtube_title, t.spotify_id,
-                        t.apple_music_id])
+                        t.apple_music_id, t.youtube_id])
     return len(tracks)
 
 
@@ -152,6 +153,7 @@ def _track_propio(fila: dict[str, str]) -> Track | None:
         album=fila.get("album", ""),
         spotify_id=fila.get("spotify_id", ""),
         apple_music_id=fila.get("apple_music_id", ""),
+        youtube_id=fila.get("youtube_id", ""),
         youtube_url=url,
         youtube_title=fila.get("youtube_titulo", ""),
         score=puntuacion,

@@ -217,7 +217,7 @@ class MainWindow(QMainWindow):
 
     def _cabecera(self):
         titulo = QLabel("Spotify to You-rl", objectName="title")
-        sub = QLabel("De Spotify y Apple Music a YouTube", objectName="subtitle")
+        sub = QLabel("Tus listas de Spotify, Apple Music y YouTube", objectName="subtitle")
         col = QVBoxLayout()
         col.setSpacing(0)
         col.addWidget(titulo)
@@ -258,7 +258,7 @@ class MainWindow(QMainWindow):
         v.setContentsMargins(16, 14, 16, 14)
         v.setSpacing(10)
 
-        self.seg_enlace = QPushButton("Spotify o Apple Music", objectName="segment", checkable=True, checked=True)
+        self.seg_enlace = QPushButton("Enlace de la lista", objectName="segment", checkable=True, checked=True)
         self.seg_texto = QPushButton("Lista de texto", objectName="segment", checkable=True)
         self.seg_enlace.setProperty("pos", "left")
         self.seg_texto.setProperty("pos", "right")
@@ -278,7 +278,7 @@ class MainWindow(QMainWindow):
 
         self.url = QLineEdit(objectName="sourceUrl", placeholderText="Pega el enlace de una playlist o un álbum público")
         self.url.setClearButtonEnabled(True)
-        self.url.setToolTip(f"Enlace de Spotify o Apple Music ({atajo('Ctrl+L')})")
+        self.url.setToolTip(f"Enlace de Spotify, Apple Music o YouTube ({atajo('Ctrl+L')})")
         self.url.setAcceptDrops(False)   # lo arrastrado lo gestiona la ventana (rellena y convierte)
         self.url.textChanged.connect(self._validar_entrada)
         self.url.returnPressed.connect(self._convertir)
@@ -543,7 +543,7 @@ class MainWindow(QMainWindow):
         self.btn_importar.setVisible(libre)
         if not hay:
             self.titulo_vacio.setText("Arrastra tu lista aquí" if libre else "Preparando tu lista…")
-            self.guia_vacio.setText("Suelta un enlace de Spotify o Apple Music, o un archivo TXT o CSV." if libre
+            self.guia_vacio.setText("Suelta un enlace de Spotify, Apple Music o YouTube, o un archivo TXT o CSV." if libre
                                     else "Las canciones aparecerán aquí a medida que se carguen.")
         self.btn_copiar.setEnabled(con_enlace and libre)
         self.btn_exportar.setEnabled(libre)

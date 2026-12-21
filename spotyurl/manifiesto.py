@@ -13,7 +13,8 @@ quitadas se detectan.
                               "youtube_titulo": "...", "titulo": "B",
                               "artista": "A", "manual": false}}}
 
-La clave de cada canción es "sp:<id de Spotify>", "am:<id de Apple Music>" o, si no lo tiene (listas de
+La clave de cada canción es "sp:<id de Spotify>", "am:<id de Apple Music>",
+"yt:<id del vídeo>" (playlists de YouTube) o, si no lo tiene (listas de
 texto), "tx:<artista|título normalizados>".
 """
 
@@ -36,6 +37,8 @@ def clave_track(track: Track) -> str:
         return f"sp:{track.spotify_id}"
     if track.apple_music_id:
         return f"am:{track.apple_music_id}"
+    if track.youtube_id:
+        return f"yt:{track.youtube_id}"
     return f"tx:{clave_texto(track.artist)}|{clave_texto(track.title)}"
 
 

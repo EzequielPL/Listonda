@@ -1143,3 +1143,17 @@ def test_enlace_apple_music(ventana):
     assert contenido_drop(datos) == ("enlace", url)
     ventana.url.setText(url)
     assert ventana.btn_convertir.isEnabled() and "Apple Music" in ventana.lbl_ayuda.text()
+
+
+def test_playlist_de_youtube_copia_los_enlaces(app, ajustes, monkeypatch):
+    from spotyurl.gui import workers
+
+    tracks = [Track(c, youtube_url=c, youtube_id=c, status=Status.OK) for c in "ab"]
+    monkeypatch.setattr(workers, "fetch_tracks", lambda *a, **k: tracks)
+    for activo, esperado in ((True, ["a", "b"]), (False, [])):
+        w = workers.Worker({**ajustes.snapshot(), "clipboard": activo, "pause": 0},
+                           url="https://www.youtube.com/playlist?list=PL" + "x" * 32)
+        copiados = []
+        w.copy_request.connect(copiados.append)
+        w.run()
+        assert copiados == esperado and not w.items and not w.fallo

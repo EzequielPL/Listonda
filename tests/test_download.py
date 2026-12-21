@@ -338,3 +338,33 @@ def test_archivo_final_por_respaldo(tmp_path):
     (tmp_path / "01 - A - [B].mp3").write_bytes(b"")
     assert download._archivo_final(None, tmp_path, "01 - A - [B]", "mp3").name == "01 - A - [B].mp3"
     assert download._archivo_final({}, tmp_path, "nada", "mp3") is None
+
+
+@pytest.mark.parametrize("fallos, error, llamadas, sale_bien", [
+    (2, "HTTP Error 403: Forbidden", 3, True),
+    (9, "HTTP Error 403: Forbidden", 4, False),
+    (1, "HTTP Error 429: Too Many Requests", 2, True),
+    (1, "Video unavailable", 1, False),
+])
+def test_reintenta_los_errores_pasajeros(monkeypatch, fallos, error, llamadas, sale_bien):
+    hechas = []
+
+    class YDL:
+        def __init__(self, opts): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+
+        def extract_info(self, url, download):
+            hechas.append(url)
+            if len(hechas) <= fallos:
+                raise RuntimeError(error)
+            return {"id": "x"}
+
+    monkeypatch.setattr("yt_dlp.YoutubeDL", YDL)
+    monkeypatch.setattr(download.time, "sleep", lambda _s: None)
+    if sale_bien:
+        assert download._descargar_una("u", {}, None) == {"id": "x"}
+    else:
+        with pytest.raises(RuntimeError):
+            download._descargar_una("u", {}, None)
+    assert len(hechas) == llamadas
