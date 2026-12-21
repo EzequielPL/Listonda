@@ -1186,10 +1186,14 @@ def test_onda_lleva_a_la_cancion_aunque_este_filtrada(ventana):
 
     ventana.model.set_tracks([Track(title=x, status=e) for x, e in
                               (("A", Status.OK), ("B", Status.DOUBTFUL), ("C", Status.OK))])
-    ventana.onda.resize(400, 36)
-    assert [ventana.onda.fila_en(x) for x in (1, 15, 29, 60)] == [0, 1, 2, None]
+    ventana.onda.resize(400, 36)   # tres canciones ocupan todo el ancho
+    assert [ventana.onda.fila_en(x) for x in (1, 200, 399, 401)] == [0, 1, 2, None]
+    imagen = ventana.onda.grab().toImage()
+    medio = imagen.height() // 2
+    fondo = imagen.pixelColor(imagen.width() // 4, medio)
+    assert imagen.pixelColor(3, medio) != fondo and imagen.pixelColor(imagen.width() - 4, medio) != fondo
     ventana.filtro_estado.setCurrentIndex(2)   # solo «Dudosas»: la C no se ve
-    QTest.mouseClick(ventana.onda, Qt.LeftButton, pos=QPointF(30, 18).toPoint())
+    QTest.mouseClick(ventana.onda, Qt.LeftButton, pos=QPointF(ventana.onda.width() - 5, 18).toPoint())
     assert ventana._filas_seleccionadas() == [2] and ventana.filtro_estado.currentIndex() == 0
 
 

@@ -12,7 +12,8 @@ from .constantes import ETIQUETA_ESTADO
 from .modelo import TrackTableModel
 from .tema import paleta
 
-PASO_MIN, PASO_MAX = 5.0, 14.0   # px por barra: si no caben todas, cada barra agrupa varias canciones
+PASO_MIN = 5.0   # px por barra: si no caben todas, cada barra agrupa varias canciones
+GROSOR_MIN, GROSOR_MAX, PUNTO = 2.5, 12.0, 6.0
 
 # Colores posibles de una barra; al agrupar canciones manda la que más atención pide
 CLAVES = ("st_failed", "st_doubtful", "accent", "handle", "st_manual", "st_ok")
@@ -54,12 +55,12 @@ class Onda(QWidget):
         self.update()
 
     def _reparto(self) -> tuple[int, float]:
-        """(número de barras, px por barra) para el ancho actual."""
+        """(número de barras, px por barra): siempre ocupan todo el ancho."""
         n = len(self.modelo.tracks)
         if not n:
             return 0, 0.0
         barras = min(n, max(1, int(self.width() / PASO_MIN)))
-        return barras, min(self.width() / barras, PASO_MAX)
+        return barras, self.width() / barras
 
     def _tramo(self, barra: int, barras: int) -> range:
         """Filas que resume una barra."""
@@ -88,7 +89,8 @@ class Onda(QWidget):
             return
         colores = {c: QColor(paleta()[c]) for c in CLAVES}
         altos = alturas([t.duration_s for t in self.modelo.tracks])
-        ancho, medio = min(6.0, max(2.5, paso * 0.55)), self.height() / 2
+        ancho, medio = min(GROSOR_MAX, max(GROSOR_MIN, paso * 0.5)), self.height() / 2
+        salto = (self.width() - ancho) / max(1, barras - 1)   # la última barra acaba justo en el borde
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         p.setPen(Qt.NoPen)
@@ -97,8 +99,9 @@ class Onda(QWidget):
             alto = max(ancho, sum(altos[i] for i in tramo) / len(tramo) * self.height())
             clave = self.clave(self._principal(tramo))
             if clave == "st_failed":
-                alto = ancho
-            barra = QRectF(b * paso, medio - alto / 2, ancho, alto)
+                alto = min(ancho, PUNTO)
+            grosor = min(ancho, alto)
+            barra = QRectF(b * salto + (ancho - grosor) / 2, medio - alto / 2, grosor, alto)
             if clave == "st_doubtful" and ancho >= 5:   # más fina no cabe el hueco: queda el color
                 p.setPen(QPen(colores[clave], 1.5))
                 p.setBrush(Qt.NoBrush)
