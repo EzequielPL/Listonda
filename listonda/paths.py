@@ -10,6 +10,8 @@ from pathlib import Path
 CARPETA_PROYECTO = Path(__file__).resolve().parent.parent
 # Carpeta por defecto de los .txt/.csv/.m3u
 CARPETA_ENLACES = CARPETA_PROYECTO / "enlaces"
+# Versión portable de Windows (herramientas/crear_portable.py): la carpeta de la app se borra al actualizar
+PORTABLE = (CARPETA_PROYECTO / "portable.txt").is_file()
 # Carpeta de datos y paquete cuando la app se llamaba «Spotify to You-rl»
 NOMBRE_ANTIGUO = "spotyurl"
 

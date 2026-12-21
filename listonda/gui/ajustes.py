@@ -6,7 +6,13 @@ from pathlib import Path
 
 from PySide6.QtCore import QByteArray, QSettings, QStandardPaths
 
-from ..paths import CARPETA_ENLACES, CARPETA_PROYECTO, music_dir
+from ..paths import CARPETA_ENLACES, CARPETA_PROYECTO, PORTABLE, music_dir
+
+
+def carpeta_enlaces(portable: bool = PORTABLE) -> str:
+    """enlaces/ del proyecto; en la versión portable, Documentos/Listonda."""
+    documentos = QStandardPaths.writableLocation(QStandardPaths.DocumentsLocation)
+    return str(Path(documentos) / "Listonda") if portable and documentos else str(CARPETA_ENLACES)
 
 
 DEFAULTS = {
@@ -19,7 +25,7 @@ DEFAULTS = {
     "end_rounds": 8,
     "use_cache": True,
     "auto_save": True,
-    "out_dir": str(CARPETA_ENLACES),   # .txt/.csv/.m3u en enlaces/ del proyecto
+    "out_dir": carpeta_enlaces(),   # .txt/.csv/.m3u
     # Música del sistema (Windows y macOS); Qt respeta la carpeta si está redirigida (OneDrive)
     "audio_dir": QStandardPaths.writableLocation(QStandardPaths.MusicLocation) or str(music_dir()),
     "audio_format": "mp3",   # clave de download.FORMATOS_AUDIO; se recuerda la última elegida

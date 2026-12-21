@@ -2,6 +2,8 @@
 # Entorno virtual de cuando la app se llamaba «Spotify to You-rl»
 /Spoty_to_you-rl
 /.venv
+# Versión portable (herramientas/crear_portable.py)
+/dist
 /youtube_links_*.txt
 /*.csv
 /*.m3u
