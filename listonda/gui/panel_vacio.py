@@ -7,6 +7,7 @@ from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QSizePol
 
 from .iconos import poner_icono
 from .onda import OndaVacia
+from .tema import px
 
 MAX_FILAS, ALTO_FILA = 5, 44
 ALTO_FIJO = 190   # título, ayuda, botón y encabezado: lo que queda es para las filas
@@ -17,7 +18,7 @@ class FilaReciente(QFrame):
 
     def __init__(self, r: dict, fecha: str, convertir, actualizar):
         super().__init__(objectName="reciente")
-        self.setFixedHeight(ALTO_FILA)
+        self.setFixedHeight(px(ALTO_FILA))
         nombre = r["nombre"] or r["url"]
         titulo = QLabel(objectName="nombreReciente", textFormat=Qt.PlainText)
         titulo.setText(nombre)
@@ -68,7 +69,6 @@ class PanelVacio(QFrame):
         self.btn_importar.clicked.connect(self.abrir_csv)
 
         self.zona_recientes = QWidget()
-        self.zona_recientes.setMaximumWidth(760)
         z = QVBoxLayout(self.zona_recientes)
         z.setContentsMargins(0, 0, 0, 0)
         z.setSpacing(0)
@@ -94,6 +94,14 @@ class PanelVacio(QFrame):
         v.addSpacing(8)
         v.addLayout(centro)
         v.addStretch(1)
+        self.ajustar_tamano()
+
+    def ajustar_tamano(self):
+        """Al cambiar el tamaño de los textos."""
+        self.zona_recientes.setMaximumWidth(px(760))
+        for f in self.filas:
+            f.setFixedHeight(px(ALTO_FILA))
+        self._ajustar()
 
     def set_recientes(self, recientes: list[dict], fecha):
         """`fecha(r)` da el texto de la fecha. Solo se rehacen las filas si la lista cambió."""
@@ -111,7 +119,7 @@ class PanelVacio(QFrame):
 
     def _ajustar(self):
         """Muestra las filas que caben; en una ventana baja, menos filas en vez de aplastarlo todo."""
-        caben = max(0, (self.height() - ALTO_FIJO) // ALTO_FILA)
+        caben = max(0, (self.height() - px(ALTO_FIJO)) // px(ALTO_FILA))
         for i, f in enumerate(self.filas):
             f.setVisible(i < caben)
         self.zona_recientes.setVisible(bool(self.filas) and caben > 0)

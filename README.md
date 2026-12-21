@@ -149,6 +149,7 @@ En Mac, los atajos usan **Cmd** (Cmd+C copia los enlaces seleccionados, Cmd+E el
 - **Descargas simultáneas** (en *Ajustes*, de 1 a 5; por defecto 3). Con más van más rápido, pero YouTube puede empezar a rechazarlas: si ves errores 403 o 429, baja el número.
 - Mientras hay trabajo en curso, el botón **Cancelar** (o `Esc`) está junto a la barra de progreso. Al terminar una conversión o descarga con la ventana en segundo plano, la app te avisa (parpadea en la barra de tareas / rebota en el Dock).
 - **Copiar cada enlace al portapapeles**, con una pausa configurable entre copias, para MediaHuman.
+- **Tamaño de los textos** (en *Ajustes*, del 100 al 200 %): para pantallas de alta resolución. Crecen también los botones, los iconos y las filas, y se aplica al momento, sin reiniciar. Con el teclado: `Ctrl` `+`, `Ctrl` `-` y `Ctrl` `0` (normal). Solo se ofrecen los tamaños con los que la ventana cabe en tu pantalla.
 - **Ajustes**: carpeta de salida (`.txt`/`.csv`/`.m3u`; por defecto `enlaces/`), carpeta de audio (descargas), guardado automático del `.txt`, plantilla de búsqueda, número de candidatos, caché de búsquedas, parámetros de scroll y navegador visible (para depurar).
 - Tema claro u oscuro.
 

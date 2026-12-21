@@ -8,7 +8,7 @@ from PySide6.QtWidgets import QApplication
 from .. import __version__
 from .ajustes import Ajustes
 from .constantes import ICON_PATH
-from .tema import aplicar_tema
+from .tema import aplicar_tema, tamano_valido
 from .ventana import MainWindow
 
 
@@ -22,7 +22,9 @@ def main() -> int:
     app.setApplicationVersion(__version__)
     app.setWindowIcon(QIcon(str(ICON_PATH)))
     app.setStyle("Fusion")
-    aplicar_tema(app, Ajustes()["theme"])
+    ajustes = Ajustes()
+    ancho = app.primaryScreen().availableGeometry().width()
+    aplicar_tema(app, ajustes["theme"], tamano_valido(ajustes["text_size"], ancho))
     win = MainWindow()
     win.show()
     return app.exec()

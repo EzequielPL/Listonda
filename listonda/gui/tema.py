@@ -1,5 +1,6 @@
 """Tema claro/oscuro: paletas y hoja de estilos (hoja: no importa otros módulos de gui)."""
 
+import re
 import sys
 from pathlib import Path
 from string import Template
@@ -168,16 +169,43 @@ else:
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
 _activo = "dark"   # último tema aplicado: lo usan los iconos y la onda, que se pintan a mano
 
+# Tamaño de los textos, en %. Con él crecen también los controles, los iconos y las filas
+TAMANOS = (100, 115, 130, 150, 175, 200)
+ANCHO_MINIMO, ALTO_MINIMO = 820, 620   # de la ventana, al 100 % (con el registro abierto aún se ven filas)
+_tamano = 100
+
+
+def tamanos_posibles(ancho_pantalla: int) -> list[int]:
+    """Tamaños con los que la ventana aún cabe a lo ancho en la pantalla (el normal, siempre)."""
+    return [t for t in TAMANOS if t == 100 or ANCHO_MINIMO * t / 100 <= ancho_pantalla]
+
+
+def tamano_valido(tamano: int, ancho_pantalla: int) -> int:
+    """El tamaño disponible más cercano a `tamano` sin pasarse."""
+    return max((t for t in tamanos_posibles(ancho_pantalla) if t <= tamano), default=100)
+
+
+def px(n: int) -> int:
+    """`n` píxeles al tamaño de texto elegido."""
+    return round(n * _tamano / 100)
+
+
+def _escalar_qss(qss: str) -> str:
+    # Los bordes y detalles de 1 y 2 px se quedan finos
+    return re.sub(r"\b(\d+)px", lambda m: f"{px(int(m[1])) if int(m[1]) > 2 else m[1]}px", qss)
+
 
 def paleta() -> dict[str, str]:
     """Paleta del tema aplicado."""
     return PALETAS[_activo]
 
 
-def aplicar_tema(app: QApplication, tema: str):
-    global _activo
+def aplicar_tema(app: QApplication, tema: str, tamano: int | None = None):
+    """Aplica el tema y, si se indica, el tamaño de los textos (en %)."""
+    global _activo, _tamano
+    _tamano = tamano or _tamano
     _activo = tema if tema in PALETAS else "dark"
-    app.setStyleSheet(QSS.substitute(
+    app.setStyleSheet(Template(_escalar_qss(QSS.template)).substitute(
         paleta(), font=FUENTE, font_titulo=FUENTE_TITULO,
         flecha=(ASSETS / "flecha.svg").as_posix(), arriba=(ASSETS / "flecha-arriba.svg").as_posix(),
         marca=(ASSETS / f"marca-{_activo}.svg").as_posix()))

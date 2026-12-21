@@ -2,15 +2,16 @@
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QCheckBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout, QGroupBox,
+    QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout, QGroupBox,
     QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QScrollArea, QSpinBox, QVBoxLayout, QWidget,
 )
 
 from .. import actualizar
 from ..download import MAX_SIMULTANEAS
 from .ajustes import DEFAULTS, Ajustes
-from .constantes import CACHE_PATH
+from .constantes import CACHE_PATH, atajo
 from .dialogo_actualizar import abrir_actualizar, texto_version
+from .tema import px, tamano_valido, tamanos_posibles
 
 
 # ── Diálogo de ajustes ───────────────────────────────────────────────────────
@@ -20,9 +21,15 @@ class DialogoAjustes(QDialog):
         super().__init__(parent)
         self.ajustes = ajustes
         self.setWindowTitle("Ajustes")
-        self.setMinimumWidth(560)
+        self.setMinimumWidth(px(560))
         self.grupos: list[QGroupBox] = []
 
+        self.tamano = QComboBox()
+        self.tamano.setToolTip(f"También con {atajo('Ctrl++')}, {atajo('Ctrl+-')} y {atajo('Ctrl+0')} (normal)")
+        ancho = self.screen().availableGeometry().width()
+        for t in tamanos_posibles(ancho):
+            self.tamano.addItem(f"{t} %" + (" (normal)" if t == 100 else ""), t)
+        self.tamano.setCurrentIndex(self.tamano.findData(tamano_valido(ajustes["text_size"], ancho)))
         self.mostrar_nav = QCheckBox("Mostrar el navegador al leer la lista")
         self.mostrar_nav.setChecked(not ajustes["headless"])
         self.n_results = QSpinBox(minimum=1, maximum=10, value=ajustes["n_results"])
@@ -57,6 +64,8 @@ class DialogoAjustes(QDialog):
         vaciar = QPushButton("Vaciar caché de búsquedas")
         vaciar.clicked.connect(self._vaciar_cache)
 
+        apariencia = self._grupo("Apariencia")
+        apariencia.addRow("Tamaño de los textos", self.tamano)
         carpetas = self._grupo("Carpetas")
         carpetas.addRow("Carpeta de salida", self._fila_carpeta(self.carpeta, "Carpeta de salida"))
         carpetas.addRow("", self.auto_guardar)
@@ -115,7 +124,7 @@ class DialogoAjustes(QDialog):
         lay.addWidget(botones)
         self.ensurePolished()
         alto = pagina.sizeHint().height() + botones.sizeHint().height() + 12
-        self.resize(580, min(alto, self.screen().availableGeometry().height() - 80, 760))
+        self.resize(px(580), min(alto, self.screen().availableGeometry().height() - 80, px(760)))
 
     def _grupo(self, titulo: str) -> QFormLayout:
         """Crea un QGroupBox (se añade al diálogo en orden) y devuelve su formulario."""
@@ -152,6 +161,7 @@ class DialogoAjustes(QDialog):
 
     def accept(self):
         a = self.ajustes
+        a["text_size"] = self.tamano.currentData()
         a["headless"] = not self.mostrar_nav.isChecked()
         a["n_results"] = self.n_results.value()
         a["query_template"] = self.plantilla.text().strip() or DEFAULTS["query_template"]

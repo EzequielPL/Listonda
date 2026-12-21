@@ -26,6 +26,7 @@ DEFAULTS = {
     "auto_download": False,  # descargar el audio al terminar de convertir, sin preguntar
     "simultaneas": 3,        # canciones que se descargan a la vez (1 a download.MAX_SIMULTANEAS)
     "theme": "dark",
+    "text_size": 100,        # tamaño de los textos en % (tema.TAMANOS)
     # Estado de la ventana
     "input_mode": 0,      # 0 = enlace de Spotify, 1 = lista de texto
     "header_cols": 0,     # columnas de la tabla al guardar ui/header (si cambian, no se restaura)

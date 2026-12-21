@@ -4,7 +4,7 @@ from PySide6.QtCore import QByteArray, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 
-from .tema import paleta
+from .tema import paleta, px
 
 # Trazos en una retícula de 20 × 20
 TRAZOS = {
@@ -33,10 +33,11 @@ AIRE = 5   # separación extra entre el icono y el texto del botón
 def _pixmap(nombre: str, color: str, escala: int, aire: int) -> QPixmap:
     svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="none" stroke="{color}" '
            f'stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">{TRAZOS[nombre]}</svg>')
-    pm = QPixmap((LADO + aire) * escala, LADO * escala)
+    lado = px(LADO) * escala
+    pm = QPixmap(lado + px(aire) * escala, lado)
     pm.fill(Qt.transparent)
     p = QPainter(pm)
-    QSvgRenderer(QByteArray(svg.encode())).render(p, QRectF(0, 0, LADO * escala, LADO * escala))
+    QSvgRenderer(QByteArray(svg.encode())).render(p, QRectF(0, 0, lado, lado))
     p.end()
     pm.setDevicePixelRatio(escala)
     return pm
@@ -69,7 +70,7 @@ def poner_icono(control, nombre: str, color: str = "text"):
     """Pone el icono y lo recuerda para poder redibujarlo si cambia el tema (ver `renovar_iconos`)."""
     control.setProperty("icono", f"{nombre}/{color}")
     aire = AIRE if control.text() else 0
-    control.setIconSize(QSize(LADO + aire, LADO))
+    control.setIconSize(QSize(px(LADO) + px(aire), px(LADO)))
     control.setIcon(icono(nombre, color, aire))
 
 

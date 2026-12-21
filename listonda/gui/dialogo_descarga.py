@@ -13,6 +13,7 @@ from ..manifiesto import contar_quitadas, leer_manifiesto
 from ..models import Track
 from ..paths import safe_filename
 from .constantes import plural
+from .tema import px
 
 
 class DialogoDescarga(QDialog):
@@ -22,7 +23,7 @@ class DialogoDescarga(QDialog):
         # Lista completa: sirve para ver si la carpeta destino tiene canciones que ya no están
         self._tracks = tracks or []
         self.setWindowTitle("Descargar audio")
-        self.setMinimumWidth(460)
+        self.setMinimumWidth(px(460))
         self.salida = salida   # carpeta de audio elegida (la ventana la guarda en ajustes)
 
         self.info = QLabel(wordWrap=True)

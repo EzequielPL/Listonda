@@ -5,7 +5,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QItemSelectionModel, QMimeData, Qt, QTimer, QUrl, Signal
+from PySide6.QtCore import QEvent, QItemSelectionModel, QMimeData, QSize, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QAction, QColor, QDesktopServices, QFontMetrics, QGuiApplication, QIcon, QKeySequence
 from PySide6.QtWidgets import (
     QAbstractButton, QAbstractItemView, QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame,
@@ -23,7 +23,7 @@ from ..paths import safe_filename
 from ..sources import parse_source
 from ..spotify import parse_text_list
 from .ajustes import Ajustes
-from .constantes import CACHE_PATH, ICON_PATH, plural
+from .constantes import CACHE_PATH, ICON_PATH, atajo, plural
 from .dialogo_actualizar import abrir_actualizar, texto_version
 from .dialogo_ajustes import DialogoAjustes
 from .dialogo_candidatos import DialogoCandidatos, esperar_busquedas
@@ -32,7 +32,10 @@ from .iconos import poner_icono, punto, renovar_iconos
 from .modelo import FiltroTracks, TrackTableModel
 from .onda import Onda
 from .panel_vacio import PanelVacio
-from .tema import aplicar_tema, colores_estado, paleta, repolish
+from .tema import (
+    ALTO_MINIMO, ANCHO_MINIMO, aplicar_tema, colores_estado, paleta, px, repolish, tamano_valido,
+    tamanos_posibles,
+)
 from .workers import DownloadWorker, Worker
 
 
@@ -57,11 +60,6 @@ def card() -> QFrame:
     f = QFrame()
     f.setObjectName("card")
     return f
-
-
-def atajo(secuencia) -> str:
-    """Texto del atajo para los tooltips (en macOS sale ⌘ en vez de Ctrl)."""
-    return QKeySequence(secuencia).toString(QKeySequence.NativeText)
 
 
 def nombre_corto(t) -> str:
@@ -199,7 +197,6 @@ class MainWindow(QMainWindow):
         self._duraciones: list[float] = []   # segundos de cada canción descargada (estimación)
         self.setWindowTitle("Listonda")
         self.resize(1120, 760)
-        self.setMinimumSize(820, 620)   # con el registro abierto aún se ven filas
         self.setAcceptDrops(True)
 
         self.model = TrackTableModel(self.ajustes["theme"])
@@ -222,7 +219,6 @@ class MainWindow(QMainWindow):
         lay.addWidget(self._pie())
         self.log_view = QPlainTextEdit(objectName="log", readOnly=True, maximumBlockCount=2000)
         self.log_view.setPlaceholderText("Aquí aparece el detalle de cada conversión y descarga.")
-        self.log_view.setFixedHeight(88)
         self.log_view.setVisible(False)
         lay.addWidget(self.log_view)
         self._atajos()
@@ -232,6 +228,7 @@ class MainWindow(QMainWindow):
 
         for sig in (self.model.dataChanged, self.model.rowsInserted, self.model.rowsRemoved, self.model.modelReset):
             sig.connect(self._refrescar)
+        self._ajustar_tamanos()
         self._restaurar_estado_ui()
         (self.url if self.modo == 0 else self.texto).setFocus()
         self._validar_entrada()
@@ -258,8 +255,7 @@ class MainWindow(QMainWindow):
         preferencias.triggered.connect(self._abrir_ajustes)
         self.addAction(preferencias)
 
-        logo = QLabel()
-        logo.setPixmap(QIcon(str(ICON_PATH)).pixmap(32, 32))
+        logo = self.logo = QLabel()
 
         self.btn_recientes = QToolButton(text="Recientes", objectName="ghost", popupMode=QToolButton.InstantPopup,
                                          toolButtonStyle=Qt.ToolButtonTextBesideIcon)
@@ -326,7 +322,6 @@ class MainWindow(QMainWindow):
         hu.addWidget(pegar)
 
         self.texto = QPlainTextEdit(placeholderText="Una canción por línea:\nBruno Mars - Locked Out of Heaven\nRosalía - Despechá")
-        self.texto.setFixedHeight(110)
         self.texto.setTabChangesFocus(True)   # Tab sale del campo en vez de escribir un tabulador
         self.texto.setAccessibleName("Lista de texto, una canción por línea")
         self.texto.setAcceptDrops(False)
@@ -347,8 +342,6 @@ class MainWindow(QMainWindow):
         h.addLayout(col, 1)
         h.addWidget(self.btn_convertir, 0, Qt.AlignTop)
         v.addLayout(h)
-        for control in (self.url, pegar, self.btn_convertir):
-            control.setFixedHeight(44)
         c.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
         self._cambiar_modo(0)
         return c
@@ -445,12 +438,11 @@ class MainWindow(QMainWindow):
         self.tabla.setShowGrid(False)
         self.tabla.setWordWrap(False)
         self.tabla.verticalHeader().setVisible(False)
-        self.tabla.verticalHeader().setDefaultSectionSize(40)
         hh = self.tabla.horizontalHeader()
         hh.setHighlightSections(False)
         hh.setSectionResizeMode(QHeaderView.Interactive)
         for col, ancho in enumerate(ANCHOS_COLUMNAS):
-            self.tabla.setColumnWidth(col, ancho)
+            self.tabla.setColumnWidth(col, px(ancho))
         hh.setStretchLastSection(True)
         # Ordenar por columnas (# y Duración como números, ver FiltroTracks); por defecto, el orden de la lista
         hh.setSortIndicator(TrackTableModel.COL_NUM, Qt.AscendingOrder)
@@ -535,6 +527,9 @@ class MainWindow(QMainWindow):
         # Solo activa con trabajo en curso: así no roba Esc a editores ni menús
         self.accion_cancelar = accion(["Esc"], self._cancelar)
         self.accion_cancelar.setEnabled(False)
+        accion(["Ctrl++", "Ctrl+="], lambda: self._paso_tamano(1))
+        accion(["Ctrl+-"], lambda: self._paso_tamano(-1))
+        accion(["Ctrl+0"], lambda: self._cambiar_tamano(100))
         accion(["Ctrl+F"], self._foco_filtro)
         accion(["Ctrl+L"], self._foco_enlace)
         accion(["Ctrl+Shift+C"], lambda: self.btn_copiar.isEnabled() and self._copiar_todo())
@@ -1420,6 +1415,40 @@ class MainWindow(QMainWindow):
     def _abrir_ajustes(self):
         DialogoAjustes(self.ajustes, self).exec()
         self.chk_auto.setChecked(self.ajustes["auto_download"])
+        self._cambiar_tamano(self.ajustes["text_size"])
+
+    def _ajustar_tamanos(self):
+        """Medidas que no salen de la hoja de estilos, al tamaño de texto elegido."""
+        pantalla = self.screen().availableGeometry()
+        self.setMinimumSize(min(px(ANCHO_MINIMO), pantalla.width()), min(px(ALTO_MINIMO), pantalla.height() - 40))
+        self.logo.setPixmap(QIcon(str(ICON_PATH)).pixmap(px(32), px(32)))
+        for control in (self.url, self.btn_pegar, self.btn_convertir):
+            control.setFixedHeight(px(44))
+        self.texto.setFixedHeight(px(110))
+        self.log_view.setFixedHeight(px(88))
+        self.tabla.verticalHeader().setDefaultSectionSize(px(40))
+        for chip in self.chips.values():
+            chip.setIconSize(QSize(px(16), px(16)))
+        self.vacio.ajustar_tamano()
+
+    def _cambiar_tamano(self, tamano: int):
+        """Cambia el tamaño de los textos al momento y lo recuerda."""
+        tamano = tamano_valido(tamano, self.screen().availableGeometry().width())
+        self.ajustes["text_size"] = tamano
+        antes = px(1000)
+        if tamano * 10 == antes:
+            return
+        aplicar_tema(QApplication.instance(), self.ajustes["theme"], tamano)
+        self._ajustar_tamanos()
+        for col, ancho in enumerate(ANCHOS_COLUMNAS):   # conserva las proporciones que haya elegido el usuario
+            actual = self.tabla.columnWidth(col)        # 0 si está oculta
+            self.tabla.setColumnWidth(col, round(actual * px(1000) / antes) if actual else px(ancho))
+        renovar_iconos(self.findChildren(QAbstractButton))
+
+    def _paso_tamano(self, paso: int):
+        posibles = tamanos_posibles(self.screen().availableGeometry().width())
+        i = posibles.index(tamano_valido(self.ajustes["text_size"], self.screen().availableGeometry().width()))
+        self._cambiar_tamano(posibles[max(0, min(len(posibles) - 1, i + paso))])
 
     def _texto_tema(self):
         oscuro = self.ajustes["theme"] == "dark"

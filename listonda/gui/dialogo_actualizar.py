@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
 
 from .. import actualizar
 from ..paths import CARPETA_PROYECTO
+from .tema import px
 
 
 # ── Diálogo de actualización ─────────────────────────────────────────────────
@@ -63,7 +64,7 @@ class DialogoActualizar(QDialog):
         self.ok = False
         self._salida_version = ""
         self.setWindowTitle("Actualizar yt-dlp")
-        self.setMinimumSize(560, 380)
+        self.setMinimumSize(px(560), px(380))
 
         self.lbl_version = QLabel(f"Versión actual: {self.version_antes or 'no instalada'}", objectName="heading")
         self.lbl_estado = QLabel("Actualizando yt-dlp…", objectName="muted")

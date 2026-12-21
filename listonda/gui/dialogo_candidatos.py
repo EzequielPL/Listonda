@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (
 
 from ..models import Status, Track, fmt_duration
 from .iconos import poner_icono
-from .tema import colores_estado
+from .tema import colores_estado, px
 from .workers import CandidatosWorker
 
 # Hilos de búsqueda de diálogos ya cerrados: se guardan hasta que terminan
@@ -57,7 +57,8 @@ class DialogoCandidatos(QDialog):
         self.elegido = None
         self.worker: CandidatosWorker | None = None
         self.setWindowTitle("Elegir otra versión")
-        self.resize(760, 380)
+        pantalla = self.screen().availableGeometry()
+        self.resize(min(px(760), pantalla.width() - 40), min(px(380), pantalla.height() - 80))
 
         duracion = f" · {fmt_duration(track.duration_s)} en la lista" if track.duration_s else ""
         cabecera = QLabel(html.escape(track.label + duracion), objectName="heading", wordWrap=True)
@@ -74,14 +75,14 @@ class DialogoCandidatos(QDialog):
         self.tabla.setShowGrid(False)
         self.tabla.setWordWrap(False)
         self.tabla.verticalHeader().setVisible(False)
-        self.tabla.verticalHeader().setDefaultSectionSize(36)
+        self.tabla.verticalHeader().setDefaultSectionSize(px(36))
         hh = self.tabla.horizontalHeader()
         hh.setHighlightSections(False)
         hh.setSectionResizeMode(0, QHeaderView.Stretch)
         hh.setSectionResizeMode(1, QHeaderView.Interactive)
-        self.tabla.setColumnWidth(1, 170)
-        self.tabla.setColumnWidth(2, 120)
-        self.tabla.setColumnWidth(3, 90)
+        self.tabla.setColumnWidth(1, px(170))
+        self.tabla.setColumnWidth(2, px(120))
+        self.tabla.setColumnWidth(3, px(90))
         self.tabla.doubleClicked.connect(lambda _i: self._usar())
         self.tabla.itemSelectionChanged.connect(self._actualizar_botones)
 

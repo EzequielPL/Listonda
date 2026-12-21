@@ -258,7 +258,7 @@ def test_dialogo_ajustes_portapapeles(app, ajustes):
 
     assert DEFAULTS["clipboard"] is False
     d = DialogoAjustes(ajustes)
-    assert [g.title() for g in d.grupos] == ["Carpetas", "Descargas", "Portapapeles (MediaHuman)", "Búsqueda", "Avanzado",
+    assert [g.title() for g in d.grupos] == ["Apariencia", "Carpetas", "Descargas", "Portapapeles (MediaHuman)", "Búsqueda", "Avanzado",
                                          "Mantenimiento"]
     assert not d.clip.isChecked() and not d.pausa.isEnabled()
     d.clip.setChecked(True)
@@ -1409,3 +1409,72 @@ def test_ajustes_de_descarga(ventana, ajustes):
 def test_mezcla_de_youtube_reconocida(ventana):
     ventana.url.setText("https://www.youtube.com/watch?v=K5KAc5CoCuk&list=RDK5KAc5CoCuk&start_radio=1")
     assert ventana.lbl_ayuda.text() == "YouTube · Mezcla" and ventana.btn_convertir.isEnabled()
+
+
+# ── Tamaño de los textos ─────────────────────────────────────────────────────
+
+@pytest.fixture
+def pantalla_grande(app, ventana, monkeypatch):
+    """La pantalla de las pruebas es pequeña: se finge una de 2560 × 1440. Al acabar, vuelve al 100 %."""
+    from PySide6.QtCore import QRect
+
+    from listonda.gui import tema
+
+    class Pantalla:
+        def availableGeometry(self):
+            return QRect(0, 0, 2560, 1440)
+
+    monkeypatch.setattr(type(ventana), "screen", lambda _self: Pantalla(), raising=False)
+    hoja, activo = app.styleSheet(), tema._activo
+    yield
+    tema._tamano, tema._activo = 100, activo
+    app.setStyleSheet(hoja)
+
+
+def test_tamanos_que_caben_en_la_pantalla():
+    from listonda.gui.tema import tamano_valido, tamanos_posibles
+
+    assert tamanos_posibles(2560) == [100, 115, 130, 150, 175, 200]
+    assert tamanos_posibles(1280) == [100, 115, 130, 150]
+    assert tamanos_posibles(640) == [100]
+    assert tamano_valido(200, 1280) == 150 and tamano_valido(140, 2560) == 130 and tamano_valido(-5, 2560) == 100
+
+
+def test_agrandar_los_textos_al_momento(app, ventana, ajustes, pantalla_grande):
+    tabla, ancho = ventana.tabla, ventana.tabla.columnWidth(1)
+    icono = ventana.btn_descargar.iconSize().height()
+    tabla.setColumnWidth(2, 300)
+    ventana._cambiar_tamano(150)
+    assert ajustes["text_size"] == 150
+    assert "font-size: 20px" in app.styleSheet() and "border: 1px solid" in app.styleSheet()   # 13 → 20; bordes finos
+    assert ventana.url.height() == 66 or ventana.url.minimumHeight() == 66
+    assert tabla.verticalHeader().defaultSectionSize() == 60
+    assert tabla.columnWidth(1) == ancho * 1.5 and tabla.columnWidth(2) == 450
+    assert ventana.btn_descargar.iconSize().height() == icono * 1.5
+    assert ventana.minimumWidth() == 1230
+    ventana._cambiar_tema()                       # cambiar de tema no pierde el tamaño
+    assert "font-size: 20px" in app.styleSheet()
+    ventana._cambiar_tamano(100)
+    assert tabla.columnWidth(1) == ancho and tabla.columnWidth(2) == 300 and ventana.minimumWidth() == 820
+
+
+def test_atajos_de_tamano(ventana, ajustes, pantalla_grande):
+    vistos = []
+    for paso in (1, 1, -1, -1, -1):
+        ventana._paso_tamano(paso)
+        vistos.append(ajustes["text_size"])
+    assert vistos == [115, 130, 115, 100, 100]
+    for _ in range(9):
+        ventana._paso_tamano(1)
+    assert ajustes["text_size"] == 200
+
+
+def test_ajuste_de_tamano(ajustes, app):
+    from listonda.gui.dialogo_ajustes import DialogoAjustes
+
+    d = DialogoAjustes(ajustes)
+    assert d.tamano.currentData() == 100
+    d.tamano.addItem("115 %", 115)                # la pantalla de las pruebas puede no ofrecerlo
+    d.tamano.setCurrentIndex(d.tamano.count() - 1)
+    d.accept()
+    assert ajustes["text_size"] == 115
