@@ -6,6 +6,10 @@ Aplicación de escritorio (y CLI) que importa las canciones de una playlist o á
 
 > No requiere claves de API. Usa Playwright para Spotify, los metadatos públicos para Apple Music y yt-dlp para YouTube.
 
+![Una lista convertida: cada canción con su vídeo de YouTube, su duración y su estado](docs/lista.png)
+
+![Pantalla de inicio en tema claro, con las listas recientes](docs/inicio.png)
+
 ### Apple Music
 
 En Apple Music, abre un álbum o una playlist pública, selecciona **Compartir → Copiar enlace** y pégalo en **Enlace de la lista**. También puedes arrastrarlo a la ventana o usar la consola.
