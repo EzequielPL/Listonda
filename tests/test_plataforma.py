@@ -97,6 +97,45 @@ def test_migracion_out_dir(tmp_path):
     assert a["out_dir"] == str(tmp_path)
 
 
+# ── Versión portable ─────────────────────────────────────────────────────────
+
+def test_enlaces_en_documentos_en_la_portable():
+    pytest.importorskip("PySide6")
+    from listonda.gui.ajustes import carpeta_enlaces
+
+    assert paths.PORTABLE is False and carpeta_enlaces() == str(paths.CARPETA_ENLACES)
+    portable = Path(carpeta_enlaces(portable=True))
+    assert portable.name == "Listonda" and paths.CARPETA_PROYECTO not in portable.parents
+
+
+def test_navegador_del_sistema_si_falta_chromium():
+    from playwright.sync_api import Error
+
+    from listonda.spotify import SpotifyError, _abrir_navegador
+
+    class Playwright:
+        def __init__(self, fallos):
+            self.chromium, self.fallos, self.canales = self, fallos, []
+
+        def launch(self, headless, channel):
+            self.canales.append(channel)
+            if channel in self.fallos:
+                raise Error(self.fallos[channel])
+            return "navegador"
+
+    falta = {None: "Executable doesn't exist at C:/x.exe", "msedge": "Chromium distribution 'msedge' is not found at C:/e.exe",
+             "chrome": "Chromium distribution 'chrome' is not found at C:/c.exe"}
+    for fallos, canales in (({}, [None]), ({None: falta[None]}, [None, "msedge"])):
+        p = Playwright(fallos)
+        assert _abrir_navegador(p, True) == "navegador" and p.canales == canales
+    with pytest.raises(SpotifyError, match="Microsoft Edge"):
+        _abrir_navegador(Playwright(falta), True)
+    p = Playwright({None: "Target closed"})   # otro fallo: no se prueba con más navegadores
+    with pytest.raises(Error, match="Target closed"):
+        _abrir_navegador(p, True)
+    assert p.canales == [None]
+
+
 # ── Integración con red (Spotify real). Solo si LISTONDA_NETWORK=1 ───────────
 
 @pytest.mark.skipif(os.environ.get("LISTONDA_NETWORK") != "1", reason="requiere red: LISTONDA_NETWORK=1")

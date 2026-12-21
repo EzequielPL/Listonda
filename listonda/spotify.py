@@ -180,6 +180,20 @@ def _problema_lista(orden: dict[str, int], total: int | None, al_final: bool) ->
     return ""
 
 
+def _abrir_navegador(p, headless: bool):
+    """Chromium de Playwright o, si no se ha descargado (versión portable), Edge o Chrome."""
+    from playwright.sync_api import Error as PWError
+
+    for canal in (None, "msedge", "chrome"):
+        try:
+            return p.chromium.launch(headless=headless, channel=canal)
+        except PWError as exc:
+            # Cualquier otro fallo no se arregla cambiando de navegador
+            if "Executable doesn't exist" not in str(exc) and "is not found at" not in str(exc):
+                raise
+    raise SpotifyError("No se encontró ningún navegador para leer Spotify. Instala Microsoft Edge o Google Chrome.")
+
+
 def fetch_tracks(
     url: str,
     cfg: ScrapeConfig | None = None,
@@ -212,7 +226,7 @@ def fetch_tracks(
 
     log(f"Abriendo {source.url}")
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=cfg.headless)
+        browser = _abrir_navegador(p, cfg.headless)
         try:
             ctx = browser.new_context(
                 user_agent=USER_AGENT,

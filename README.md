@@ -34,6 +34,17 @@ Las **mezclas** automáticas (*Mix*, enlaces `watch?v=…&list=RD…`) son una r
 
 ---
 
+## Windows: versión portable (lo más fácil)
+
+1. En [Releases](https://github.com/EzequielPL/Listonda/releases/latest), descarga **`Listonda-…-windows-portable.zip`**.
+2. Descomprímelo entero donde quieras y abre **`Listonda.exe`**. No hay que instalar nada, tampoco Python.
+
+Windows puede mostrar «Windows protegió su PC», porque el programa no está firmado: pulsa **Más información → Ejecutar de todas formas**. Necesita Windows 10 u 11 de 64 bits y Microsoft Edge (o Google Chrome), que usa para leer las listas de Spotify.
+
+Los enlaces se guardan en `Documentos\Listonda` y el audio en tu carpeta Música. Tus ajustes se quedan en tu usuario de Windows: para actualizar, cambia la carpeta por la de la versión nueva.
+
+---
+
 ## Inicio rápido (sin programar)
 
 1. **Descarga el proyecto**: en GitHub, botón verde **Code → Download ZIP**. Descomprime el `.zip` donde quieras (por ejemplo, en el Escritorio).
@@ -243,6 +254,7 @@ instalar.bat          instalador para Windows (venv + dependencias + Chromium)
 instalar.command      instalador para macOS
 abrir_app.bat         lanzador de la interfaz para Windows
 abrir_app.command     lanzador de la interfaz para macOS
+herramientas/         crear_portable.py genera el .zip portable de Windows (en dist/)
 requirements.txt      dependencias
 pyproject.toml        metadatos del paquete y configuración de pytest
 enlaces/              aquí se guardan los .txt / .csv / .m3u (no se suben a git)

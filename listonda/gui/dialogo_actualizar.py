@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (
 )
 
 from .. import actualizar
-from ..paths import CARPETA_PROYECTO
+from ..paths import CARPETA_PROYECTO, PORTABLE
 from .tema import px
 
 
@@ -157,7 +157,8 @@ class DialogoActualizar(QDialog):
         if not ok:
             self.lbl_estado.setText(
                 f"No se pudo actualizar yt-dlp (código de salida {codigo}). Revisa la salida de abajo; "
-                "si no se arregla, vuelve a ejecutar instalar (instalar.bat en Windows, instalar.command en macOS)."
+                + ("si no se arregla, descarga la última versión portable de Listonda." if PORTABLE else
+                   "si no se arregla, vuelve a ejecutar instalar (instalar.bat en Windows, instalar.command en macOS).")
             )
             return
         self.lbl_version.setText(f"Versión anterior: {antes or 'no instalada'}  →  nueva: {nueva or '?'}")
