@@ -1,4 +1,6 @@
-# Spotify, Apple Music y YouTube → enlaces y audio
+# Listonda
+
+**Tus listas de Spotify, Apple Music y YouTube, en enlaces y audio.**
 
 Aplicación de escritorio (y CLI) que importa las canciones de una playlist o álbum público de Spotify, Apple Music o YouTube, busca cada una en YouTube y te da los enlaces: en una tabla revisable, copiados uno a uno al portapapeles (ideal para MediaHuman) y exportables a `.txt`, `.csv` o `.m3u`.
 
@@ -9,7 +11,7 @@ Aplicación de escritorio (y CLI) que importa las canciones de una playlist o á
 En Apple Music, abre un álbum o una playlist pública, selecciona **Compartir → Copiar enlace** y pégalo en **Enlace de la lista**. También puedes arrastrarlo a la ventana o usar la consola.
 
 ```bash
-python -m spotyurl "https://music.apple.com/us/playlist/todays-hits/pl.f4d106fed2bd41149aaacabb233eb5eb" --no-clipboard
+python -m listonda "https://music.apple.com/us/playlist/todays-hits/pl.f4d106fed2bd41149aaacabb233eb5eb" --no-clipboard
 ```
 
 La app lee la página pública sin iniciar sesión. Si Apple muestra menos canciones de las que anuncia, la importación se detiene antes de sincronizar. Los enlaces a canciones individuales, las bibliotecas privadas y las listas que requieren iniciar sesión quedan fuera de esta función. El audio descargado procede de YouTube.
@@ -19,7 +21,7 @@ La app lee la página pública sin iniciar sesión. Si Apple muestra menos canci
 Pega el enlace de una playlist pública o no listada, o de un álbum de YouTube Music (`youtube.com/playlist?list=…`, `music.youtube.com/playlist?list=…` o un vídeo abierto dentro de una playlist, `watch?v=…&list=…`).
 
 ```bash
-python -m spotyurl "https://www.youtube.com/playlist?list=PLMC9KNkIncKtPzgY-5rmhvj7fax8fdxoj" --download
+python -m listonda "https://www.youtube.com/playlist?list=PLMC9KNkIncKtPzgY-5rmhvj7fax8fdxoj" --download
 ```
 
 Las canciones ya traen su vídeo, así que no se buscan. El artista y el título se deducen del título del vídeo y del canal; si el vídeo no sigue el formato habitual, pueden quedar mal separados. Los vídeos privados o eliminados se omiten. Las mezclas automáticas de YouTube (*Mix*) y las listas personales («Ver más tarde», «Me gusta») no se pueden importar.
@@ -33,7 +35,7 @@ Las canciones ya traen su vídeo, así que no se buscan. El artista y el título
    - **Windows:** `instalar.bat`
    - **macOS:** `instalar.command`. La primera vez macOS puede bloquearlo por venir de internet: haz **clic derecho → Abrir → Abrir**.
 
-   El instalador comprueba que tengas Python 3.10+ (si no, te dice cómo instalarlo), crea el entorno virtual `Spoty_to_you-rl/`, instala las dependencias (incluido ffmpeg, para convertir a `.mp3`) y el navegador Chromium que usa Playwright. Vuelve a ejecutarlo de vez en cuando: actualiza yt-dlp, que YouTube obliga a renovar a menudo.
+   El instalador comprueba que tengas Python 3.10+ (si no, te dice cómo instalarlo), crea el entorno virtual `.venv/`, instala las dependencias (incluido ffmpeg, para convertir a `.mp3`) y el navegador Chromium que usa Playwright. Vuelve a ejecutarlo de vez en cuando: actualiza yt-dlp, que YouTube obliga a renovar a menudo.
 3. **Abre la app** con doble clic en `abrir_app.bat` (Windows) o `abrir_app.command` (macOS).
 4. Pega el enlace de la playlist y pulsa *Convertir*. Los enlaces (`.txt`, `.csv`, `.m3u`) quedan en la carpeta **`enlaces/`** del proyecto y el audio descargado en tu carpeta **Música**.
 
@@ -72,9 +74,9 @@ Requiere Python **3.10+**. Funciona en **Windows** (probado con 3.14) y **macOS*
 ### Windows
 
 ```bat
-python -m venv Spoty_to_you-rl
-Spoty_to_you-rl\Scripts\python -m pip install -r requirements.txt
-Spoty_to_you-rl\Scripts\python -m playwright install chromium
+python -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt
+.venv\Scripts\python -m playwright install chromium
 ```
 
 (O, sin entorno virtual: `pip install -r requirements.txt` y `python -m playwright install chromium`.)
@@ -84,9 +86,9 @@ Spoty_to_you-rl\Scripts\python -m playwright install chromium
 macOS no trae un Python actualizado: instálalo desde [python.org](https://www.python.org/downloads/macos/) o con Homebrew (`brew install python`). Después, en la carpeta del proyecto:
 
 ```bash
-python3 -m venv Spoty_to_you-rl
-Spoty_to_you-rl/bin/python -m pip install -r requirements.txt
-Spoty_to_you-rl/bin/python -m playwright install chromium
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m playwright install chromium
 ```
 
 #### Instalación como paquete (extras)
@@ -96,8 +98,8 @@ Spoty_to_you-rl/bin/python -m playwright install chromium
 | Comando | Qué instala |
 |---|---|
 | `pip install .` | Solo el núcleo: yt-dlp, imageio-ffmpeg, mutagen, playwright (lo que usa la versión web) |
-| `pip install ".[gui]"` | + PySide6, para `spotyurl-gui` |
-| `pip install ".[cli]"` | + pyperclip, para que `spotyurl` copie cada enlace (sin él, la CLI avisa y sigue) |
+| `pip install ".[gui]"` | + PySide6, para `listonda-gui` |
+| `pip install ".[cli]"` | + pyperclip, para que `listonda` copie cada enlace (sin él, la CLI avisa y sigue) |
 | `pip install ".[all]"` | Todo lo anterior |
 
 Después, igual: `python -m playwright install chromium`.
@@ -111,10 +113,10 @@ Después, igual: `python -m playwright install chromium`.
 ## Interfaz gráfica
 
 ```bash
-python -m spotyurl.gui
+python -m listonda.gui
 ```
 
-O con doble clic (usan el entorno virtual `Spoty_to_you-rl/`; si no existe, te piden ejecutar antes el instalador):
+O con doble clic (usan el entorno virtual `.venv/`; si no existe, te piden ejecutar antes el instalador):
 - **Windows:** `abrir_app.bat`
 - **macOS:** `abrir_app.command`. La primera vez, macOS puede bloquearlo por venir de internet: haz **clic derecho → Abrir → Abrir**. Si dice que no tiene permisos, ejecuta una vez `chmod +x abrir_app.command instalar.command`.
 
@@ -146,20 +148,22 @@ En Mac, los atajos usan **Cmd** (Cmd+C copia los enlaces seleccionados, Cmd+E el
 - Tema claro u oscuro.
 
 La configuración se guarda automáticamente. La caché de búsquedas está en:
-- Windows: `%APPDATA%\spotyurl\`
-- macOS: `~/Library/Application Support/spotyurl/`
+- Windows: `%APPDATA%\listonda\`
+- macOS: `~/Library/Application Support/listonda/`
+
+### Si usabas «Spotify to You-rl»
+
+Listonda es la misma app con otro nombre. La primera vez que la abres copia tus ajustes, listas recientes, caché y elecciones manuales, y sigue reconociendo las carpetas que ya habías descargado. El comando `spotyurl` pasa a ser `listonda`.
 
 ---
 
 ## Línea de comandos
 
 ```bash
-python spotify_to_yourl.py "https://open.spotify.com/playlist/ID"
-# o, equivalente:
-python -m spotyurl "https://open.spotify.com/playlist/ID"
+python -m listonda "https://open.spotify.com/playlist/ID"
 ```
 
-En Windows usa `Spoty_to_you-rl\Scripts\python` y en macOS `Spoty_to_you-rl/bin/python` (o `python3`) en lugar de `python`, para usar el entorno virtual que crea el instalador.
+En Windows usa `.venv\Scripts\python` y en macOS `.venv/bin/python` (o `python3`) en lugar de `python`, para usar el entorno virtual que crea el instalador.
 
 | Opción | Descripción |
 |---|---|
@@ -181,16 +185,16 @@ Con `--download`, los `.mp3`/`.m4a` se guardan con título, artista, álbum (el 
 
 ```bash
 # Descargar una playlist y, semanas después, traer solo lo nuevo
-python -m spotyurl "https://open.spotify.com/playlist/ID" --download --no-clipboard
-python -m spotyurl --sync ~/Music/"Mi playlist" --move-removed --no-clipboard
+python -m listonda "https://open.spotify.com/playlist/ID" --download --no-clipboard
+python -m listonda --sync ~/Music/"Mi playlist" --move-removed --no-clipboard
 
 # Desde un .csv de Exportify (o de Archivo → Exportar · .csv de esta app)
-python -m spotyurl --csv "Mi playlist.csv" --download
+python -m listonda --csv "Mi playlist.csv" --download
 ```
 
 ### Sincronizar una carpeta de descargas
 
-Cada carpeta de descargas guarda un manifiesto oculto, **`.spotyurl.json`**, con el enlace de origen de la lista, el formato y, por cada canción (identificada por su ID de Spotify, Apple Music o YouTube), su archivo y el vídeo de YouTube con el que se descargó (y si lo elegiste a mano). Gracias a él, volver a descargar la misma playlist es una **sincronización**:
+Cada carpeta de descargas guarda un manifiesto oculto, **`.listonda.json`**, con el enlace de origen de la lista, el formato y, por cada canción (identificada por su ID de Spotify, Apple Music o YouTube), su archivo y el vídeo de YouTube con el que se descargó (y si lo elegiste a mano). Gracias a él, volver a descargar la misma playlist es una **sincronización**:
 
 - **Solo se descarga lo nuevo.** Las canciones que ya están en la carpeta no se vuelven a descargar aunque la playlist haya cambiado de orden, se hayan quitado filas o se hayan añadido canciones. Tampoco se vuelven a buscar en YouTube: se reutiliza el enlace guardado.
 - **Renumeración.** Si una canción cambia de posición, su archivo se renombra al número nuevo (`03 - …` pasa a `01 - …`) y se actualiza su número de pista. Los intercambios (la 01 pasa a 02 y la 02 a 01) se hacen sin pisar archivos.
@@ -228,14 +232,14 @@ instalar.bat          instalador para Windows (venv + dependencias + Chromium)
 instalar.command      instalador para macOS
 abrir_app.bat         lanzador de la interfaz para Windows
 abrir_app.command     lanzador de la interfaz para macOS
-spotify_to_yourl.py   punto de entrada de la CLI (igual que python -m spotyurl)
 requirements.txt      dependencias
 pyproject.toml        metadatos del paquete y configuración de pytest
 enlaces/              aquí se guardan los .txt / .csv / .m3u (no se suben a git)
-Spoty_to_you-rl/      entorno virtual (lo crea el instalador; no se sube a git)
-tests/                pytest (sin red, salvo SPOTYURL_NETWORK=1)
-spotyurl/
-  __main__.py   python -m spotyurl → CLI
+.venv/                entorno virtual (lo crea el instalador; no se sube a git)
+tests/                pytest (sin red, salvo LISTONDA_NETWORK=1)
+spotyurl/             alias del nombre anterior del paquete (lo usa la versión web)
+listonda/
+  __main__.py   python -m listonda → CLI
   paths.py      rutas, nombres de archivo y carpeta enlaces/
   models.py     Track, Status, utilidades de duración
   spotify.py    extracción con Playwright + parseo de enlaces y listas de texto
@@ -243,12 +247,12 @@ spotyurl/
   export.py     .txt / .csv / .m3u e importación de .csv (propio y de Exportify)
   download.py   descarga de audio con yt-dlp (+ ffmpeg para .mp3/.m4a), etiquetas/carátula (mutagen),
                 sincronización (renumerar, quitadas) y lista local .m3u8
-  manifiesto.py manifiesto .spotyurl.json de cada carpeta de descargas
+  manifiesto.py manifiesto .listonda.json de cada carpeta de descargas
   cli.py        línea de comandos
   assets/
     icon.svg    icono de la app
-  gui/          interfaz PySide6 (python -m spotyurl.gui)
-    __main__.py          python -m spotyurl.gui
+  gui/          interfaz PySide6 (python -m listonda.gui)
+    __main__.py          python -m listonda.gui
     app.py               punto de entrada de la interfaz
     ventana.py           ventana principal
     dialogo_ajustes.py   diálogo de Ajustes
@@ -280,7 +284,7 @@ Tests: `python -m pytest`. GitHub Actions los ejecuta en Windows y macOS en cada
 
 - Solo playlists y álbumes **públicos** de Spotify, Apple Music o YouTube. Para lo demás, usa la *Lista de texto*.
 - La elección del vídeo es automática. Revisa las *dudosas* y corrige a mano si hace falta.
-- Depende de las webs actuales de Spotify y Apple Music. Si cambian, `spotyurl/spotify.py` o `spotyurl/apple_music.py` pueden necesitar ajustes.
+- Depende de las webs actuales de Spotify y Apple Music. Si cambian, `listonda/spotify.py` o `listonda/apple_music.py` pueden necesitar ajustes.
 
 ---
 

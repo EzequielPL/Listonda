@@ -4,9 +4,9 @@ import json
 
 import pytest
 
-from spotyurl import manifiesto
-from spotyurl.models import Status, Track
-from spotyurl.youtube import (
+from listonda import manifiesto
+from listonda.models import Status, Track
+from listonda.youtube import (
     UMBRAL_OK, Candidate, YouTubeMatcher, cache_key, normalizar, puntuar, recordar_eleccion,
 )
 

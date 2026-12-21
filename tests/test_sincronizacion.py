@@ -7,13 +7,13 @@ from pathlib import Path
 
 import pytest
 
-from spotyurl import download
-from spotyurl.download import (
+from listonda import download
+from listonda.download import (
     ARCHIVO_MANIFIESTO, CARPETA_QUITADAS, aplicar_manifiesto, clave_track, download_tracks,
     guardar_manifiesto, leer_manifiesto,
 )
-from spotyurl.export import IMPORTABLES, from_csv, to_csv
-from spotyurl.models import Status, Track
+from listonda.export import IMPORTABLES, from_csv, to_csv
+from listonda.models import Status, Track
 
 
 def _t(title, sid="", url=None, artist="A", dur=None):
@@ -345,13 +345,13 @@ def test_from_csv_cabeceras_desconocidas(tmp_path):
 # ── CLI ─────────────────────────────────────────────────────────────────────
 
 def test_cli_sync_sin_manifiesto(tmp_path, capsys):
-    from spotyurl.cli import main
+    from listonda.cli import main
     assert main(["--sync", str(tmp_path)]) == 1
     assert "no tiene manifiesto" in capsys.readouterr().out
 
 
 def test_cli_sync_sin_origen(tmp_path, capsys):
-    from spotyurl.cli import main
+    from listonda.cli import main
     guardar_manifiesto(tmp_path, {"origen": "", "canciones": {}})
     assert main(["--sync", str(tmp_path)]) == 1
     assert "enlace de la lista" in capsys.readouterr().out
@@ -359,7 +359,7 @@ def test_cli_sync_sin_origen(tmp_path, capsys):
 
 def test_cli_interrupcion_conserva_enlaces_sin_sincronizar(tmp_path, monkeypatch):
     from unittest.mock import Mock
-    from spotyurl import cli
+    from listonda import cli
 
     enlace = "https://youtu.be/abcdefghijk"
     lista = [Track(title="A", youtube_url=enlace), Track(title="B")]
@@ -377,7 +377,7 @@ def test_cli_interrupcion_conserva_enlaces_sin_sincronizar(tmp_path, monkeypatch
 
 
 def test_cli_csv_descarga_sin_buscar(tmp_path, monkeypatch, capsys, descargas):
-    from spotyurl import cli
+    from listonda import cli
 
     class SinBusqueda:
         def __init__(self, *a, **k):

@@ -6,9 +6,9 @@ import threading
 
 import pytest
 
-from spotyurl import download
-from spotyurl.download import download_tracks, nombre_archivo
-from spotyurl.models import Track
+from listonda import download
+from listonda.download import download_tracks, nombre_archivo
+from listonda.models import Track
 
 
 def _t(title, artist="A", url="https://www.youtube.com/watch?v=x"):
@@ -120,7 +120,7 @@ def test_cancelacion_devuelve_lo_hecho(tmp_path, monkeypatch):
 
 
 def test_pista_error():
-    from spotyurl.download import pista_error
+    from listonda.download import pista_error
     assert "yt-dlp" in pista_error("unable to download video data: HTTP Error 403: Forbidden")
     assert "ffmpeg" in pista_error("ffprobe and ffmpeg not found")
     assert pista_error("Video unavailable") and not pista_error("disco lleno")

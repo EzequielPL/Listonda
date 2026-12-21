@@ -194,4 +194,4 @@ class DialogoActualizar(QDialog):
                 w.reject()
         if ventana is not None and not ventana.close():
             return
-        QProcess.startDetached(sys.executable, ["-m", "spotyurl.gui"], str(CARPETA_PROYECTO))
+        QProcess.startDetached(sys.executable, ["-m", "listonda.gui"], str(CARPETA_PROYECTO))

@@ -6,7 +6,7 @@ carpeta indicada, en .mp3 o .m4a. ffmpeg viene incluido con imageio-ffmpeg
 (se usa el del sistema si existe); sin ninguno se guarda en el formato original
 (.m4a/.webm).
 
-Sincronización: cada carpeta lleva un manifiesto oculto (.spotyurl.json, ver
+Sincronización: cada carpeta lleva un manifiesto oculto (.listonda.json, ver
 manifiesto.py) que asocia cada canción (id de Spotify) con su archivo. Al
 volver a descargar la misma lista solo se descargan las nuevas; las que han
 cambiado de posición se renombran a su número nuevo; las que ya no están se
@@ -454,7 +454,7 @@ def _renombrar(folder: Path, cambios: list[tuple[str, str]], existentes: dict[st
     temporales = []
     for n, (de, a) in enumerate(cambios):
         exts = sorted(existentes.get(de, ()))
-        tmp = f".spotyurl-renombrando-{n}"
+        tmp = f".listonda-renombrando-{n}"
         if _mover(folder, folder, de, tmp, exts):
             existentes.pop(de, None)
             temporales.append((de, a, exts, tmp))
@@ -552,7 +552,7 @@ def download_tracks(
     ESTADOS_AUDIO y el porcentaje (solo significativo en "descargando"). Al
     cancelar, la canción en curso vuelve a "cola".
 
-    Sincronización: el manifiesto de la carpeta (.spotyurl.json) dice qué
+    Sincronización: el manifiesto de la carpeta (.listonda.json) dice qué
     archivo es cada canción. Las ya descargadas no se vuelven a descargar
     aunque cambie su posición: se renombran al número nuevo (result.renamed).
     Las del manifiesto que ya no están en `tracks` van a result.removed (y, con

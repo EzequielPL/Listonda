@@ -1,5 +1,5 @@
 [project]
-name = "spotyurl"
+name = "listonda"
 dynamic = ["version"]
 description = "Convierte playlists y álbumes públicos de Spotify o Apple Music en enlaces de YouTube"
 readme = "README.md"
@@ -15,29 +15,29 @@ dependencies = [
 # también lo importa el backend de la versión web. requirements.txt instala todo.
 
 [project.optional-dependencies]
-gui = ["pyside6-essentials>=6.8"]   # spotyurl-gui
+gui = ["pyside6-essentials>=6.8"]   # listonda-gui
 cli = ["pyperclip>=1.11"]           # la CLI copia cada enlace al portapapeles (salvo --no-clipboard)
-all = ["spotyurl[gui,cli]"]
+all = ["listonda[gui,cli]"]
 dev = ["pytest>=8"]
 
 [project.scripts]
-spotyurl = "spotyurl.cli:main"
+listonda = "listonda.cli:main"
 
 [project.gui-scripts]
-spotyurl-gui = "spotyurl.gui:main"
+listonda-gui = "listonda.gui:main"
 
 [build-system]
 requires = ["setuptools>=69"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.dynamic]
-version = {attr = "spotyurl.__version__"}
+version = {attr = "listonda.__version__"}
 
 [tool.setuptools.packages.find]
-include = ["spotyurl*"]
+include = ["listonda*", "spotyurl"]   # spotyurl: alias del nombre anterior
 
 [tool.setuptools.package-data]
-spotyurl = ["assets/*"]
+listonda = ["assets/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

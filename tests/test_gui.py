@@ -13,7 +13,7 @@ from PySide6.QtCore import QMimeData, QPointF, QSettings, Qt, QUrl  # noqa: E402
 from PySide6.QtGui import QColor, QDropEvent  # noqa: E402
 from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
 
-from spotyurl.models import Status, Track  # noqa: E402
+from listonda.models import Status, Track  # noqa: E402
 
 ENLACE = "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M"
 
@@ -23,14 +23,14 @@ pytestmark = pytest.mark.usefixtures("limpiar_ventanas")
 
 @pytest.fixture
 def ajustes(tmp_path):
-    from spotyurl.gui import Ajustes
+    from listonda.gui import Ajustes
 
     return Ajustes(QSettings(str(tmp_path / "ajustes.ini"), QSettings.IniFormat))
 
 
 @pytest.fixture
 def ventana(app, ajustes):
-    from spotyurl.gui import MainWindow
+    from listonda.gui import MainWindow
 
     w = MainWindow(ajustes)
     yield w
@@ -41,7 +41,7 @@ def ventana(app, ajustes):
 # ── Textos ───────────────────────────────────────────────────────────────────
 
 def test_plural():
-    from spotyurl.gui.constantes import plural
+    from listonda.gui.constantes import plural
 
     assert plural(1, "canción", "canciones") == "1 canción"
     assert plural(0, "canción", "canciones") == "0 canciones"
@@ -78,7 +78,7 @@ def _contraste(a: str, b: str) -> float:
 
 @pytest.mark.parametrize("tema", ["light", "dark"])
 def test_colores_estado_legibles(tema):
-    from spotyurl.gui.tema import PALETAS, colores_estado
+    from listonda.gui.tema import PALETAS, colores_estado
 
     colores = colores_estado(tema)
     assert set(colores) == set(Status)
@@ -88,7 +88,7 @@ def test_colores_estado_legibles(tema):
 
 
 def test_modelo_cambia_color_con_el_tema(ventana):
-    from spotyurl.gui.tema import colores_estado
+    from listonda.gui.tema import colores_estado
 
     m = ventana.model
     m.set_tracks([Track(title="A", status=Status.OK)])
@@ -144,7 +144,7 @@ def test_soltar_otra_cosa_no_hace_nada(ventana):
 # ── B4: nombre del .txt auto-guardado ────────────────────────────────────────
 
 def test_autoguardado_sobrescribe_misma_lista(tmp_path):
-    from spotyurl.gui.ventana import ruta_autoguardado
+    from listonda.gui.ventana import ruta_autoguardado
 
     primera = ruta_autoguardado(tmp_path, "Mi lista: 2024")
     primera.write_text("x")
@@ -156,8 +156,8 @@ def test_autoguardado_sobrescribe_misma_lista(tmp_path):
 # ── B3: al portapapeles solo las seguras ─────────────────────────────────────
 
 def test_portapapeles_no_copia_dudosas(monkeypatch):
-    from spotyurl import youtube
-    from spotyurl.gui import DEFAULTS, Worker
+    from listonda import youtube
+    from listonda.gui import DEFAULTS, Worker
 
     class Falso:
         def __init__(self, **kw):
@@ -182,7 +182,7 @@ def test_portapapeles_no_copia_dudosas(monkeypatch):
 # ── Cierre y estado persistente ──────────────────────────────────────────────
 
 def test_cerrar_sin_trabajo_guarda_estado(app, ajustes):
-    from spotyurl.gui import MainWindow
+    from listonda.gui import MainWindow
 
     w = MainWindow(ajustes)
     w._cambiar_modo(1)
@@ -210,7 +210,7 @@ class _WorkerFalso:
 
 
 def test_cerrar_con_trabajo_pregunta_y_espera(app, ajustes, monkeypatch):
-    from spotyurl.gui import MainWindow
+    from listonda.gui import MainWindow
 
     w = MainWindow(ajustes)
     w.show()
@@ -253,7 +253,7 @@ def test_enlace_no_youtube_avisa(ventana):
 # ── Ajustes ──────────────────────────────────────────────────────────────────
 
 def test_dialogo_ajustes_portapapeles(app, ajustes):
-    from spotyurl.gui import DEFAULTS, DialogoAjustes
+    from listonda.gui import DEFAULTS, DialogoAjustes
 
     assert DEFAULTS["clipboard"] is False
     d = DialogoAjustes(ajustes)
@@ -269,7 +269,7 @@ def test_dialogo_ajustes_portapapeles(app, ajustes):
 # ── F2 / B2: elegir otra versión y correcciones persistentes ─────────────────
 
 def _cands():
-    from spotyurl.youtube import Candidate
+    from listonda.youtube import Candidate
 
     return [Candidate("aaaaaaaaaaa", "Canción (Official)", "Artista - Topic", 200, 0.9),
             Candidate("bbbbbbbbbbb", "Canción (Live)", "Otro", 215, 0.3)]
@@ -277,7 +277,7 @@ def _cands():
 
 @pytest.fixture
 def recordadas(monkeypatch):
-    from spotyurl import youtube
+    from listonda import youtube
 
     llamadas = []
     monkeypatch.setattr(youtube, "recordar_eleccion",
@@ -320,7 +320,7 @@ def test_enlace_pegado_o_borrado_se_recuerda(ventana, recordadas):
 
 
 def test_elegir_version_con_filtro_dudosas_selecciona_la_siguiente(ventana, recordadas, monkeypatch):
-    from spotyurl.gui import ventana as mod
+    from listonda.gui import ventana as mod
 
     class DialogoFalso:
         SALTAR = 2
@@ -343,7 +343,7 @@ def test_elegir_version_con_filtro_dudosas_selecciona_la_siguiente(ventana, reco
 
 
 def test_revisar_dudosas_recorre_y_salta(ventana, recordadas, monkeypatch):
-    from spotyurl.gui import ventana as mod
+    from listonda.gui import ventana as mod
 
     respuestas = iter([2, mod.QDialog.Accepted, mod.QDialog.Rejected])
     vistas = []
@@ -367,8 +367,8 @@ def test_revisar_dudosas_recorre_y_salta(ventana, recordadas, monkeypatch):
 
 
 def test_dialogo_candidatos_muestra_diferencia_y_actual(app):
-    from spotyurl.gui import DialogoCandidatos
-    from spotyurl.gui.dialogo_candidatos import diferencia_duracion
+    from listonda.gui import DialogoCandidatos
+    from listonda.gui.dialogo_candidatos import diferencia_duracion
 
     assert diferencia_duracion(205, 200) == "+0:05"
     assert diferencia_duracion(188, 200) == "−0:12"
@@ -384,8 +384,8 @@ def test_dialogo_candidatos_muestra_diferencia_y_actual(app):
 
 
 def test_dialogo_candidatos_busca_en_un_hilo(app, monkeypatch):
-    from spotyurl import youtube
-    from spotyurl.gui import DialogoCandidatos
+    from listonda import youtube
+    from listonda.gui import DialogoCandidatos
 
     class Falso:
         def __init__(self, **kw):
@@ -403,8 +403,8 @@ def test_dialogo_candidatos_busca_en_un_hilo(app, monkeypatch):
 
 
 def test_worker_propaga_candidatos(monkeypatch):
-    from spotyurl import youtube
-    from spotyurl.gui import DEFAULTS, Worker
+    from listonda import youtube
+    from listonda.gui import DEFAULTS, Worker
 
     class Falso:
         def __init__(self, **kw):
@@ -433,7 +433,7 @@ def _orden_visible(ventana, col, rol=Qt.DisplayRole):
 
 
 def test_orden_numerico_de_numero_y_duracion(ventana):
-    from spotyurl.gui import TrackTableModel as M
+    from listonda.gui import TrackTableModel as M
 
     dur = [600, 59, 125] + [100] * 9
     ventana.model.set_tracks([Track(title=f"t{i}", duration_s=d) for i, d in enumerate(dur)])
@@ -445,7 +445,7 @@ def test_orden_numerico_de_numero_y_duracion(ventana):
 
 
 def test_orden_por_estado_y_filas_mapeadas(ventana):
-    from spotyurl.gui import TrackTableModel as M
+    from listonda.gui import TrackTableModel as M
 
     ventana.model.set_tracks([Track(title="ok", status=Status.OK), Track(title="sin", status=Status.FAILED),
                               _dudosa("dudosa")])
@@ -465,7 +465,7 @@ def test_marcar_como_correcta(ventana, recordadas):
 
 
 def test_descargar_seleccionadas_vacia_las_demas(ventana, monkeypatch, tmp_path):
-    from spotyurl.gui import ventana as mod
+    from listonda.gui import ventana as mod
 
     class DialogoFalso:
         def __init__(self, n, salida, nombre, formato, con_ffmpeg, parent=None, tracks=None):
@@ -503,7 +503,7 @@ def test_descargar_seleccionadas_vacia_las_demas(ventana, monkeypatch, tmp_path)
 def test_chip_clicable_cambia_el_filtro(ventana):
     from PySide6.QtTest import QTest
 
-    from spotyurl.gui import ventana as mod
+    from listonda.gui import ventana as mod
 
     ventana.model.set_tracks([_dudosa(), Track(title="ok", status=Status.OK)])
     chip = ventana.chips[Status.DOUBTFUL]
@@ -518,8 +518,8 @@ def test_cabecera_de_otra_version_no_se_restaura(app, ajustes):
     from PySide6.QtGui import QStandardItemModel
     from PySide6.QtWidgets import QTableView
 
-    from spotyurl.gui import MainWindow
-    from spotyurl.gui.ventana import ANCHOS_COLUMNAS
+    from listonda.gui import MainWindow
+    from listonda.gui.ventana import ANCHOS_COLUMNAS
 
     vieja = QTableView()
     vieja.setModel(QStandardItemModel(0, 6))
@@ -560,8 +560,8 @@ def test_columna_audio_estados_y_motivo(ventana):
 
 
 def test_fin_descarga_pone_el_motivo_en_la_fila(ventana, monkeypatch, tmp_path):
-    from spotyurl.download import DownloadResult
-    from spotyurl.gui import DEFAULTS, DownloadWorker
+    from listonda.download import DownloadResult
+    from listonda.gui import DEFAULTS, DownloadWorker
 
     monkeypatch.setattr(QMessageBox, "exec", lambda self: 0)
     ventana.model.set_tracks([Track(title="a", youtube_url="https://youtu.be/a"),
@@ -576,8 +576,8 @@ def test_fin_descarga_pone_el_motivo_en_la_fila(ventana, monkeypatch, tmp_path):
 
 
 def test_download_worker_emite_estados_y_album(monkeypatch, tmp_path):
-    from spotyurl import download
-    from spotyurl.gui import DEFAULTS, DownloadWorker
+    from listonda import download
+    from listonda.gui import DEFAULTS, DownloadWorker
 
     recibido = {}
 
@@ -599,7 +599,7 @@ def test_download_worker_emite_estados_y_album(monkeypatch, tmp_path):
 
 
 def test_texto_restante():
-    from spotyurl.gui.ventana import texto_restante
+    from listonda.gui.ventana import texto_restante
 
     assert texto_restante(10) == "queda menos de 1 min"
     assert texto_restante(70) == "queda ~1 min"
@@ -650,7 +650,7 @@ def _esperar(cond, ms=30000):
 def test_dialogo_actualizar_termina_y_habilita_cerrar(app):
     import sys
 
-    from spotyurl.gui import DialogoActualizar
+    from listonda.gui import DialogoActualizar
 
     d = DialogoActualizar(comando=[sys.executable, "-c", "print('todo ok')"],
                           comando_version=[sys.executable, "-c", "print('2099.01.01')"])
@@ -668,7 +668,7 @@ def test_dialogo_actualizar_termina_y_habilita_cerrar(app):
 def test_dialogo_actualizar_fallo_muestra_codigo(app):
     import sys
 
-    from spotyurl.gui import DialogoActualizar
+    from listonda.gui import DialogoActualizar
 
     d = DialogoActualizar(comando=[sys.executable, "-c", "import sys; print('boom'); sys.exit(3)"],
                           comando_version=[sys.executable, "-c", "raise SystemExit(1)"])
@@ -683,8 +683,8 @@ def test_dialogo_actualizar_fallo_muestra_codigo(app):
 def test_dialogo_actualizar_misma_version_no_pide_reiniciar(app, monkeypatch):
     import sys
 
-    from spotyurl import actualizar
-    from spotyurl.gui import DialogoActualizar
+    from listonda import actualizar
+    from listonda.gui import DialogoActualizar
 
     monkeypatch.setattr(actualizar, "version_ytdlp", lambda: "2026.08.19")
     d = DialogoActualizar(comando=[sys.executable, "-c", "pass"],
@@ -700,8 +700,8 @@ def test_reiniciar_cierra_la_ventana_y_relanza(app, ajustes, monkeypatch):
 
     from PySide6.QtCore import QProcess
 
-    from spotyurl.gui import DialogoActualizar, MainWindow
-    from spotyurl.paths import CARPETA_PROYECTO
+    from listonda.gui import DialogoActualizar, MainWindow
+    from listonda.paths import CARPETA_PROYECTO
 
     lanzados = []
     monkeypatch.setattr(QProcess, "startDetached", lambda *a: lanzados.append(a) or True)
@@ -710,13 +710,13 @@ def test_reiniciar_cierra_la_ventana_y_relanza(app, ajustes, monkeypatch):
     d = DialogoActualizar(w, iniciar=False)
     d._reiniciar()
     assert not w.isVisible()
-    assert lanzados == [(sys.executable, ["-m", "spotyurl.gui"], str(CARPETA_PROYECTO))]
+    assert lanzados == [(sys.executable, ["-m", "listonda.gui"], str(CARPETA_PROYECTO))]
 
 
 def test_reiniciar_no_relanza_si_la_ventana_no_se_cierra(app, ajustes, monkeypatch):
     from PySide6.QtCore import QProcess
 
-    from spotyurl.gui import DialogoActualizar, MainWindow
+    from listonda.gui import DialogoActualizar, MainWindow
 
     lanzados = []
     monkeypatch.setattr(QProcess, "startDetached", lambda *a: lanzados.append(a) or True)
@@ -731,7 +731,7 @@ def test_reiniciar_no_relanza_si_la_ventana_no_se_cierra(app, ajustes, monkeypat
 
 
 def test_no_se_actualiza_con_trabajo_en_curso(ventana, monkeypatch):
-    from spotyurl.gui import DialogoAjustes, dialogo_actualizar
+    from listonda.gui import DialogoAjustes, dialogo_actualizar
 
     avisos, abiertos = [], []
     monkeypatch.setattr(QMessageBox, "information", lambda *a, **k: avisos.append(a))
@@ -746,8 +746,8 @@ def test_no_se_actualiza_con_trabajo_en_curso(ventana, monkeypatch):
 
 
 def test_dialogo_ajustes_muestra_version_y_abre_actualizar(app, ajustes, monkeypatch):
-    from spotyurl import actualizar
-    from spotyurl.gui import DialogoAjustes, dialogo_actualizar
+    from listonda import actualizar
+    from listonda.gui import DialogoAjustes, dialogo_actualizar
 
     monkeypatch.setattr(actualizar, "version_ytdlp", lambda: "2026.08.19")
     abiertos = []
@@ -762,7 +762,7 @@ def test_dialogo_ajustes_muestra_version_y_abre_actualizar(app, ajustes, monkeyp
 def test_texto_version():
     from datetime import date
 
-    from spotyurl.gui.dialogo_actualizar import texto_version
+    from listonda.gui.dialogo_actualizar import texto_version
 
     hoy = date(2026, 10, 22)
     assert texto_version("2026.08.19", hoy) == "yt-dlp versión 2026.08.19 (hace 64 días)"
@@ -772,8 +772,8 @@ def test_texto_version():
 
 
 def _fallo_total(ventana, tmp_path, motivo, monkeypatch, pulsar=None):
-    from spotyurl.download import DownloadResult
-    from spotyurl.gui import DEFAULTS, DownloadWorker
+    from listonda.download import DownloadResult
+    from listonda.gui import DEFAULTS, DownloadWorker
 
     cajas, actualizados = [], []
 
@@ -810,8 +810,8 @@ def test_aviso_fallo_boton_abre_actualizar(ventana, monkeypatch, tmp_path):
 def test_franja_version_antigua(app, ajustes, monkeypatch):
     from datetime import date, timedelta
 
-    from spotyurl import actualizar
-    from spotyurl.gui import MainWindow
+    from listonda import actualizar
+    from listonda.gui import MainWindow
 
     reciente = (date.today() - timedelta(days=10)).strftime("%Y.%m.%d")
     monkeypatch.setattr(actualizar, "version_ytdlp", lambda: reciente)
@@ -836,7 +836,7 @@ def test_franja_version_antigua(app, ajustes, monkeypatch):
 def test_franja_limite_de_dias(ventana, monkeypatch):
     from datetime import date
 
-    from spotyurl import actualizar
+    from listonda import actualizar
 
     monkeypatch.setattr(actualizar, "version_ytdlp", lambda: "2026.08.23")
     ventana.aviso_ytdlp.setVisible(False)
@@ -850,7 +850,7 @@ def test_franja_limite_de_dias(ventana, monkeypatch):
 
 def _carpeta_descargada(carpeta, origen=ENLACE, formato="m4a", claves=("A",)):
     """Carpeta con manifiesto (vía guardar_manifiesto) y un archivo por canción."""
-    from spotyurl.manifiesto import guardar_manifiesto, nuevo_manifiesto
+    from listonda.manifiesto import guardar_manifiesto, nuevo_manifiesto
 
     carpeta.mkdir(parents=True, exist_ok=True)
     m = nuevo_manifiesto(origen, "Mi lista", formato)
@@ -864,8 +864,8 @@ def _carpeta_descargada(carpeta, origen=ENLACE, formato="m4a", claves=("A",)):
 
 
 def test_resumen_descarga_con_renumeradas_y_quitadas(ventana, ajustes, tmp_path):
-    from spotyurl.download import DownloadResult
-    from spotyurl.gui import DEFAULTS, DownloadWorker
+    from listonda.download import DownloadResult
+    from listonda.gui import DEFAULTS, DownloadWorker
 
     copias = [Track(title="a", youtube_url="https://youtu.be/a"), Track(title="b", youtube_url="https://youtu.be/b")]
     ventana.model.set_tracks([dataclasses.replace(t) for t in copias])
@@ -892,10 +892,10 @@ def test_actualizar_carpeta_sin_manifiesto_avisa(ventana, tmp_path, monkeypatch)
 
 
 def test_actualizar_descarga_busca_solo_nuevas_y_descarga_en_la_carpeta(ventana, ajustes, tmp_path, monkeypatch):
-    from spotyurl import youtube
-    from spotyurl.download import DownloadResult
-    from spotyurl.gui import DownloadWorker, Worker
-    from spotyurl.gui import workers as mod_workers
+    from listonda import youtube
+    from listonda.download import DownloadResult
+    from listonda.gui import DownloadWorker, Worker
+    from listonda.gui import workers as mod_workers
 
     carpeta = _carpeta_descargada(tmp_path / "Mi lista", formato="m4a", claves=("A",))
     ajustes["out_dir"] = str(tmp_path / "enlaces")
@@ -955,7 +955,7 @@ def test_actualizar_descarga_busca_solo_nuevas_y_descarga_en_la_carpeta(ventana,
 
 
 def test_actualizar_descarga_cancelada_o_fallida_no_descarga(ventana, tmp_path, monkeypatch):
-    from spotyurl.gui import DEFAULTS, Worker
+    from listonda.gui import DEFAULTS, Worker
 
     lanzados = []
     monkeypatch.setattr(ventana, "_lanzar", lambda w, guardar=True: lanzados.append(w))
@@ -978,7 +978,7 @@ def test_actualizar_descarga_respeta_cancelar_confirmacion(ventana, tmp_path, mo
 
 
 def test_dialogo_descarga_casilla_quitadas(app, tmp_path):
-    from spotyurl.gui.dialogo_descarga import DialogoDescarga
+    from listonda.gui.dialogo_descarga import DialogoDescarga
 
     _carpeta_descargada(tmp_path / "Mi lista", claves=("A", "Z"))
     tracks = [Track(title="A", spotify_id="A", youtube_url="u"), Track(title="B", spotify_id="B", youtube_url="u")]
@@ -995,7 +995,7 @@ def test_dialogo_descarga_casilla_quitadas(app, tmp_path):
 
 
 def test_recientes_agregar_deduplicar_maximo_borrar(ajustes):
-    from spotyurl.gui.ajustes import MAX_RECIENTES
+    from listonda.gui.ajustes import MAX_RECIENTES
 
     assert ajustes.recientes() == []
     ajustes.agregar_reciente(ENLACE, "Uno", fecha="2026-10-01T10:00")
@@ -1016,7 +1016,7 @@ def test_recientes_agregar_deduplicar_maximo_borrar(ajustes):
 
 
 def test_menu_recientes_se_construye(ventana, ajustes, tmp_path, monkeypatch):
-    from spotyurl.gui.ventana import texto_reciente
+    from listonda.gui.ventana import texto_reciente
 
     ventana._construir_menu_recientes()
     assert "(sin listas recientes)" in [a.text() for a in ventana.menu_recientes.actions()]
@@ -1051,7 +1051,7 @@ def test_menu_recientes_se_construye(ventana, ajustes, tmp_path, monkeypatch):
 
 
 def test_abrir_csv_propio_carga_la_tabla(ventana, tmp_path, monkeypatch):
-    from spotyurl.export import to_csv
+    from listonda.export import to_csv
 
     lanzados = []
     monkeypatch.setattr(ventana, "_lanzar", lambda w, guardar=True: lanzados.append(w))
@@ -1086,7 +1086,7 @@ def test_abrir_csv_exportify_busca_todas(ventana, tmp_path, monkeypatch):
 
 
 def test_soltar_csv_lo_abre(ventana, tmp_path, monkeypatch):
-    from spotyurl.gui.ventana import contenido_drop
+    from listonda.gui.ventana import contenido_drop
 
     ruta = tmp_path / "lista.CSV"
     ruta.write_text("x", encoding="utf-8")
@@ -1113,7 +1113,7 @@ def test_abrir_csv_erroneo_avisa(ventana, tmp_path, monkeypatch):
 
 def test_cierre_espera_hilos_de_candidatos(ventana, monkeypatch):
     from PySide6.QtGui import QCloseEvent
-    from spotyurl.gui import dialogo_candidatos as candidatos
+    from listonda.gui import dialogo_candidatos as candidatos
 
     class Busqueda:
         cancel = threading.Event()
@@ -1135,7 +1135,7 @@ def test_cierre_espera_hilos_de_candidatos(ventana, monkeypatch):
 
 
 def test_enlace_apple_music(ventana):
-    from spotyurl.gui.ventana import contenido_drop
+    from listonda.gui.ventana import contenido_drop
 
     url = "https://music.apple.com/do/playlist/mi-lista/pl.u-ABC123"
     datos = QMimeData()
@@ -1146,7 +1146,7 @@ def test_enlace_apple_music(ventana):
 
 
 def test_playlist_de_youtube_copia_los_enlaces(app, ajustes, monkeypatch):
-    from spotyurl.gui import workers
+    from listonda.gui import workers
 
     tracks = [Track(c, youtube_url=c, youtube_id=c, status=Status.OK) for c in "ab"]
     monkeypatch.setattr(workers, "fetch_tracks", lambda *a, **k: tracks)

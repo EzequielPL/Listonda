@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from spotyurl import paths
+from listonda import paths
 
 
 @pytest.fixture
@@ -18,18 +18,18 @@ def home(tmp_path, monkeypatch):
 
 def test_app_data_dir_macos(home, monkeypatch):
     monkeypatch.setattr(sys, "platform", "darwin")
-    assert paths.app_data_dir() == home / "Library" / "Application Support" / "spotyurl"
+    assert paths.app_data_dir() == home / "Library" / "Application Support" / "listonda"
 
 
 def test_app_data_dir_windows(home, monkeypatch):
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setenv("APPDATA", str(home / "AppData" / "Roaming"))
-    assert paths.app_data_dir() == home / "AppData" / "Roaming" / "spotyurl"
+    assert paths.app_data_dir() == home / "AppData" / "Roaming" / "listonda"
 
 
 def test_app_data_dir_linux(home, monkeypatch):
     monkeypatch.setattr(sys, "platform", "linux")
-    assert paths.app_data_dir() == home / ".config" / "spotyurl"
+    assert paths.app_data_dir() == home / ".config" / "listonda"
     assert paths.app_data_dir().is_dir()
 
 
@@ -40,7 +40,7 @@ def test_ventana_principal_se_construye(app, tmp_path):
     from PySide6.QtCore import QSettings
     from PySide6.QtGui import QIcon
 
-    from spotyurl import gui
+    from listonda import gui
 
     gui.aplicar_tema(app, "dark")
     w = gui.MainWindow(gui.Ajustes(QSettings(str(tmp_path / "ajustes.ini"), QSettings.IniFormat)))
@@ -54,7 +54,7 @@ def test_ventana_principal_se_construye(app, tmp_path):
 def test_dialogo_ajustes_se_construye(tmp_path):
     from PySide6.QtCore import QSettings
 
-    from spotyurl import gui
+    from listonda import gui
 
     ajustes = gui.Ajustes(QSettings(str(tmp_path / "ajustes.ini"), QSettings.IniFormat))
     d = gui.DialogoAjustes(ajustes)
@@ -65,7 +65,7 @@ def test_dialogo_ajustes_se_construye(tmp_path):
 # ── Rutas del proyecto y migración de ajustes ────────────────────────────────
 
 def test_icono_existe():
-    from spotyurl.gui.constantes import ICON_PATH
+    from listonda.gui.constantes import ICON_PATH
 
     assert ICON_PATH.is_file()
 
@@ -77,14 +77,14 @@ def test_carpeta_proyecto():
 
 def test_cache_path(home, monkeypatch):
     monkeypatch.setattr(sys, "platform", "linux")
-    assert paths.cache_path() == home / ".config" / "spotyurl" / "search_cache.json"
+    assert paths.cache_path() == home / ".config" / "listonda" / "search_cache.json"
 
 
 def test_migracion_out_dir(tmp_path):
     pytest.importorskip("PySide6")
     from PySide6.QtCore import QSettings
 
-    from spotyurl.gui.ajustes import DEFAULTS, Ajustes
+    from listonda.gui.ajustes import DEFAULTS, Ajustes
 
     a = Ajustes(QSettings(str(tmp_path / "ajustes.ini"), QSettings.IniFormat))
     assert DEFAULTS["out_dir"] == str(paths.CARPETA_ENLACES)
@@ -97,11 +97,11 @@ def test_migracion_out_dir(tmp_path):
     assert a["out_dir"] == str(tmp_path)
 
 
-# ── Integración con red (Spotify real). Solo si SPOTYURL_NETWORK=1 ───────────
+# ── Integración con red (Spotify real). Solo si LISTONDA_NETWORK=1 ───────────
 
-@pytest.mark.skipif(os.environ.get("SPOTYURL_NETWORK") != "1", reason="requiere red: SPOTYURL_NETWORK=1")
+@pytest.mark.skipif(os.environ.get("LISTONDA_NETWORK") != "1", reason="requiere red: LISTONDA_NETWORK=1")
 def test_extraccion_real_de_album():
-    from spotyurl.spotify import fetch_tracks
+    from listonda.spotify import fetch_tracks
 
     tracks = fetch_tracks("https://open.spotify.com/album/4aawyAB9vmqN3uQ7FjRGTy")
     assert len(tracks) == 18

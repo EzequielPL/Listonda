@@ -75,7 +75,7 @@ def _descargar(tracks: list[Track], carpeta: Path, formato: str = "mp3", album: 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
-        prog="spotify_to_yourl",
+        prog="listonda",
         description="Convierte una playlist o álbum público de Spotify, Apple Music o YouTube en enlaces de YouTube.",
     )
     ap.add_argument("url", nargs="?", help="Enlace de playlist o álbum de Spotify, Apple Music o YouTube")

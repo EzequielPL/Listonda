@@ -172,7 +172,7 @@ class MainWindow(QMainWindow):
         self._audio_actual = None       # fila que se está descargando
         self._t_inicio = 0.0            # cuándo empezó a descargarse
         self._duraciones: list[float] = []   # segundos de cada canción descargada (estimación)
-        self.setWindowTitle("Spotify to You-rl")
+        self.setWindowTitle("Listonda")
         self.resize(1120, 760)
         self.setMinimumSize(820, 560)
         self.setAcceptDrops(True)
@@ -216,7 +216,7 @@ class MainWindow(QMainWindow):
     # Construcción ────────────────────────────────────────────────────────────
 
     def _cabecera(self):
-        titulo = QLabel("Spotify to You-rl", objectName="title")
+        titulo = QLabel("Listonda", objectName="title")
         sub = QLabel("Tus listas de Spotify, Apple Music y YouTube", objectName="subtitle")
         col = QVBoxLayout()
         col.setSpacing(0)

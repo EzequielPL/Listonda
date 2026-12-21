@@ -34,7 +34,7 @@ jobs:
     continue-on-error: true
     env:
       QT_QPA_PLATFORM: offscreen
-      SPOTYURL_NETWORK: "1"
+      LISTONDA_NETWORK: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

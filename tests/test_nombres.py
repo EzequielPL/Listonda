@@ -2,7 +2,7 @@
 
 import re
 
-from spotyurl.export import default_name, unique_path
+from listonda.export import default_name, unique_path
 
 
 def test_default_name_con_nombre():

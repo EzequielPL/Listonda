@@ -5,11 +5,13 @@ rem Instala (o actualiza) todo lo necesario: entorno virtual, dependencias y Chr
 rem Se puede ejecutar varias veces: la segunda vez solo actualiza.
 cd /d "%~dp0"
 
-set "VENV=Spoty_to_you-rl"
+set "VENV=.venv"
+rem Quien ya tenia la app con su nombre anterior sigue usando su entorno
+if not exist ".venv" if exist "Spoty_to_you-rl\Scripts\python.exe" set "VENV=Spoty_to_you-rl"
 set "VPY=%VENV%\Scripts\python.exe"
 
 echo ==========================================
-echo   Spotify a YouTube - Instalacion
+echo   Listonda - Instalacion
 echo ==========================================
 echo.
 
@@ -84,7 +86,7 @@ if errorlevel 1 (
 
 rem --- 4. ffmpeg (viene incluido con imageio-ffmpeg; se usa el del sistema si existe) ---
 echo.
-"%VPY%" -c "from spotyurl.download import ffmpeg_disponible as f; raise SystemExit(not f())" >nul 2>&1
+"%VPY%" -c "from listonda.download import ffmpeg_disponible as f; raise SystemExit(not f())" >nul 2>&1
 if errorlevel 1 (
     echo [Aviso] No se encontro ffmpeg: el audio se guardara en .m4a/.webm en vez de .mp3.
     echo         Vuelve a ejecutar instalar.bat o instala ffmpeg:  winget install ffmpeg

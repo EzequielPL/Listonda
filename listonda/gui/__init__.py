@@ -1,7 +1,7 @@
 """
 Interfaz gráfica (PySide6).
 
-    python -m spotyurl.gui
+    python -m listonda.gui
 
 Todo el trabajo pesado (Playwright + yt-dlp) corre en un único QThread que
 habla con la UI mediante señales; la UI nunca toca Playwright. La descarga de

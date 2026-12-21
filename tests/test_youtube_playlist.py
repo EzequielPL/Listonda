@@ -4,13 +4,13 @@ import threading
 
 import pytest
 
-from spotyurl import youtube_playlist
-from spotyurl.export import from_csv, to_csv
-from spotyurl.manifiesto import aplicar_manifiesto, clave_track
-from spotyurl.models import SourceError, Status, Track
-from spotyurl.sources import fetch_tracks, parse_source
-from spotyurl.spotify import ScrapeConfig
-from spotyurl.youtube_playlist import separar_titulo
+from listonda import youtube_playlist
+from listonda.export import from_csv, to_csv
+from listonda.manifiesto import aplicar_manifiesto, clave_track
+from listonda.models import SourceError, Status, Track
+from listonda.sources import fetch_tracks, parse_source
+from listonda.spotify import ScrapeConfig
+from listonda.youtube_playlist import separar_titulo
 
 ID = "PLMC9KNkIncKtPzgY-5rmhvj7fax8fdxoj"
 URL = f"https://www.youtube.com/playlist?list={ID}"

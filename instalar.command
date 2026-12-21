@@ -3,7 +3,9 @@
 # Doble clic en Finder. Se puede ejecutar varias veces: la segunda vez solo actualiza.
 cd "$(dirname "$0")" || exit 1
 
-VENV="Spoty_to_you-rl"
+VENV=".venv"
+# Quien ya tenía la app con su nombre anterior sigue usando su entorno
+[ ! -e ".venv" ] && [ -x "Spoty_to_you-rl/bin/python" ] && VENV="Spoty_to_you-rl"
 VPY="$VENV/bin/python"
 
 salir() {
@@ -19,7 +21,7 @@ fallo() {
 }
 
 echo "=========================================="
-echo "  Spotify → YouTube · Instalación"
+echo "  Listonda · Instalación"
 echo "=========================================="
 echo
 
@@ -71,7 +73,7 @@ echo "Instalando Chromium para Playwright…"
 
 # --- 4. ffmpeg (viene incluido con imageio-ffmpeg; se usa el del sistema si existe) ---
 echo
-if "$VPY" -c "from spotyurl.download import ffmpeg_disponible as f; raise SystemExit(not f())" >/dev/null 2>&1; then
+if "$VPY" -c "from listonda.download import ffmpeg_disponible as f; raise SystemExit(not f())" >/dev/null 2>&1; then
     echo "ffmpeg listo: el audio se puede guardar en .mp3 o .m4a."
 else
     echo "[Aviso] No se encontró ffmpeg: el audio se guardará en .m4a/.webm en vez de .mp3."
