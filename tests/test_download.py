@@ -6,9 +6,9 @@ import threading
 
 import pytest
 
-from spotyurl import download
-from spotyurl.download import download_tracks, nombre_archivo
-from spotyurl.models import Track
+from listonda import download
+from listonda.download import download_tracks, nombre_archivo
+from listonda.models import Track
 
 
 def _t(title, artist="A", url="https://www.youtube.com/watch?v=x"):
@@ -120,7 +120,7 @@ def test_cancelacion_devuelve_lo_hecho(tmp_path, monkeypatch):
 
 
 def test_pista_error():
-    from spotyurl.download import pista_error
+    from listonda.download import pista_error
     assert "yt-dlp" in pista_error("unable to download video data: HTTP Error 403: Forbidden")
     assert "ffmpeg" in pista_error("ffprobe and ffmpeg not found")
     assert pista_error("Video unavailable") and not pista_error("disco lleno")
@@ -368,3 +368,71 @@ def test_reintenta_los_errores_pasajeros(monkeypatch, fallos, error, llamadas, s
         with pytest.raises(RuntimeError):
             download._descargar_una("u", {}, None)
     assert len(hechas) == llamadas
+
+
+# ── Descargas simultáneas ───────────────────────────────────────────────────
+
+def test_descargas_simultaneas(tmp_path, monkeypatch):
+    """Se solapan de verdad, nunca pasan del límite y los avisos llegan todos desde el hilo que llama."""
+    cerrojo, juntas = threading.Lock(), threading.Barrier(3, timeout=10)
+    activas = {"ahora": 0, "max": 0}
+
+    def descargar(url, opts, _cancel):
+        with cerrojo:
+            activas["ahora"] += 1
+            activas["max"] = max(activas["max"], activas["ahora"])
+        juntas.wait()   # solo se pasa si hay tres a la vez
+        with cerrojo:
+            activas["ahora"] -= 1
+        if "malo" in url:
+            raise RuntimeError("Video unavailable")
+        return {}
+
+    monkeypatch.setattr(download, "_descargar_una", descargar)
+    hilos, progreso, estados = set(), [], {}
+
+    def on_track(i, estado, _pct):
+        hilos.add(threading.current_thread())
+        estados[i] = estado
+
+    tracks = [_t(f"T{i}", url="malo" if i == 4 else f"u{i}") for i in range(9)]
+    r = download_tracks(tracks, tmp_path, on_track=on_track, on_progress=lambda k, n: progreso.append(k), simultaneas=3)
+    assert activas["max"] == 3 and hilos == {threading.current_thread()}
+    assert progreso == list(range(1, 10))
+    assert len(r.ok) == 8 and [t.title for t, _ in r.failed] == ["T4"]
+    assert [estados[i] for i in range(9)] == ["ok"] * 4 + ["error"] + ["ok"] * 4
+    assert len(download.leer_manifiesto(tmp_path)["canciones"]) == 8
+
+
+def test_cancelar_con_varias_a_la_vez(tmp_path, monkeypatch):
+    cancel, juntas, empezadas = threading.Event(), threading.Barrier(3, timeout=10), []
+
+    def descargar(url, opts, _cancel):
+        empezadas.append(url)
+        juntas.wait()
+        cancel.set()
+        opts["progress_hooks"][0]({"status": "downloading"})   # lanza DescargaCancelada
+
+    monkeypatch.setattr(download, "_descargar_una", descargar)
+    estados = {}
+    r = download_tracks([_t(f"T{i}", url=f"u{i}") for i in range(8)], tmp_path, cancel=cancel, simultaneas=3,
+                        on_track=lambda i, e, _p: estados.__setitem__(i, e))
+    assert len(empezadas) == 3 and not r.ok and not r.failed
+    assert set(estados.values()) == {"cola"}
+
+
+def test_un_fallo_propio_no_deja_hilos_descargando(tmp_path, monkeypatch):
+    monkeypatch.setattr(download, "_descargar_una", lambda *a: {})
+
+    def on_progress(_k, _n):
+        raise ZeroDivisionError
+
+    with pytest.raises(ZeroDivisionError):
+        download_tracks([_t("B"), _t("C")], tmp_path, on_progress=on_progress, simultaneas=2)
+    assert not [h for h in threading.enumerate() if h.name.startswith("descarga")]
+
+
+def test_eta_con_varias_a_la_vez():
+    assert download.calcular_eta([60.0], 10, 4, simultaneas=3) == 120.0
+    assert download.calcular_eta([60.0], 10, 9, simultaneas=3) == 60.0   # solo queda una
+    assert download.calcular_eta([60.0], 3, 3, simultaneas=3) == 0.0

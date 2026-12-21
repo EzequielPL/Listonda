@@ -4,13 +4,13 @@ import threading
 
 import pytest
 
-from spotyurl import youtube_playlist
-from spotyurl.export import from_csv, to_csv
-from spotyurl.manifiesto import aplicar_manifiesto, clave_track
-from spotyurl.models import SourceError, Status, Track
-from spotyurl.sources import fetch_tracks, parse_source
-from spotyurl.spotify import ScrapeConfig
-from spotyurl.youtube_playlist import separar_titulo
+from listonda import youtube_playlist
+from listonda.export import from_csv, to_csv
+from listonda.manifiesto import aplicar_manifiesto, clave_track
+from listonda.models import SourceError, Status, Track
+from listonda.sources import fetch_tracks, parse_source
+from listonda.spotify import ScrapeConfig
+from listonda.youtube_playlist import separar_titulo
 
 ID = "PLMC9KNkIncKtPzgY-5rmhvj7fax8fdxoj"
 URL = f"https://www.youtube.com/playlist?list={ID}"
@@ -38,12 +38,41 @@ def test_enlaces_validos(url):
 
 @pytest.mark.parametrize("url", [
     "https://www.youtube.com/watch?v=dQw4w9WgXcQ",                       # un vídeo suelto
-    "https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=RDdQw4w9WgXcQ",    # mezcla sin fin
+    "https://www.youtube.com/playlist?list=RDdQw4w9WgXcQ",               # mezcla sin su vídeo: YouTube no la abre
     "https://www.youtube.com/playlist?list=WL", "https://www.youtube.com/playlist?list=LL",
     f"https://ejemplo.com/playlist?list={ID}", f"https://youtube.com.ejemplo.com/playlist?list={ID}", "hola",
 ])
 def test_enlaces_no_importables(url):
     assert parse_source(url) is None
+
+
+@pytest.mark.parametrize("url", [
+    "https://www.youtube.com/watch?v=K5KAc5CoCuk&list=RDK5KAc5CoCuk&start_radio=1",
+    "https://youtu.be/K5KAc5CoCuk?list=RDK5KAc5CoCuk", "https://music.youtube.com/watch?v=K5KAc5CoCuk&list=RDK5KAc5CoCuk",
+])
+def test_enlaces_de_mezclas(url):
+    src = parse_source(url)
+    assert (src.kind, src.url) == ("mezcla", "https://www.youtube.com/watch?v=K5KAc5CoCuk&list=RDK5KAc5CoCuk")
+    assert parse_source(src.url) == src   # es la que se guarda en Recientes y en la carpeta
+
+
+MEZCLA = "https://www.youtube.com/watch?v=K5KAc5CoCuk&list=RDK5KAc5CoCuk"
+
+
+def test_mezcla_sin_fin_se_corta_y_no_repite(lista):
+    import itertools
+
+    lista["playlist_count"] = None
+    lista["entries"] = ({**_video("a"), "id": f"{n // 2:011d}"} for n in itertools.count())   # cada una, dos veces
+    totales = []
+    tracks = fetch_tracks(MEZCLA, on_verified=totales.append)
+    assert len(tracks) == len({t.youtube_id for t in tracks}) == youtube_playlist.MAX_MEZCLA
+    assert totales == []   # nunca sirve para mover canciones a «Quitadas»
+    lista["entries"] = itertools.cycle([_video("a"), _video("b")])   # da vueltas a las mismas
+    assert len(fetch_tracks(MEZCLA)) == 2
+    lista["entries"] = [_video("a")]
+    with pytest.raises(SourceError, match="Quitadas"):
+        fetch_tracks(MEZCLA, ScrapeConfig(exigir_total=True))
 
 
 def test_importa_con_los_enlaces_puestos(lista):

@@ -4,9 +4,9 @@ import json
 
 import pytest
 
-from spotyurl import youtube
-from spotyurl.models import Status, Track
-from spotyurl.youtube import YouTubeMatcher, cache_key, recordar_eleccion
+from listonda import youtube
+from listonda.models import Status, Track
+from listonda.youtube import YouTubeMatcher, cache_key, recordar_eleccion
 
 RESULTADOS = {
     "entries": [

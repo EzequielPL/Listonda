@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
 
 from .. import actualizar
 from ..paths import CARPETA_PROYECTO
+from .tema import px
 
 
 # ── Diálogo de actualización ─────────────────────────────────────────────────
@@ -63,9 +64,9 @@ class DialogoActualizar(QDialog):
         self.ok = False
         self._salida_version = ""
         self.setWindowTitle("Actualizar yt-dlp")
-        self.setMinimumSize(560, 380)
+        self.setMinimumSize(px(560), px(380))
 
-        self.lbl_version = QLabel(f"Versión actual: {self.version_antes or 'no instalada'}")
+        self.lbl_version = QLabel(f"Versión actual: {self.version_antes or 'no instalada'}", objectName="heading")
         self.lbl_estado = QLabel("Actualizando yt-dlp…", objectName="muted")
         self.lbl_estado.setWordWrap(True)
         self.barra = QProgressBar(textVisible=False, minimum=0, maximum=0)   # indeterminada
@@ -82,6 +83,7 @@ class DialogoActualizar(QDialog):
         self.btn_cerrar.clicked.connect(self.reject)
 
         lay = QVBoxLayout(self)
+        lay.setContentsMargins(20, 20, 20, 16)
         lay.setSpacing(10)
         lay.addWidget(self.lbl_version)
         lay.addWidget(self.lbl_estado)
@@ -194,4 +196,4 @@ class DialogoActualizar(QDialog):
                 w.reject()
         if ventana is not None and not ventana.close():
             return
-        QProcess.startDetached(sys.executable, ["-m", "spotyurl.gui"], str(CARPETA_PROYECTO))
+        QProcess.startDetached(sys.executable, ["-m", "listonda.gui"], str(CARPETA_PROYECTO))

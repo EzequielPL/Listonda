@@ -1,11 +1,11 @@
-"""Pruebas de spotyurl.actualizar (sin Qt ni red; nunca ejecuta pip)."""
+"""Pruebas de listonda.actualizar (sin Qt ni red; nunca ejecuta pip)."""
 
 import sys
 from datetime import date
 
 import pytest
 
-from spotyurl import actualizar
+from listonda import actualizar
 
 HOY = date(2026, 10, 22)
 

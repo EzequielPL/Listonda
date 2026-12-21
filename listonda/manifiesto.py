@@ -1,5 +1,5 @@
 """
-Manifiesto de una carpeta de descargas (.spotyurl.json, oculto).
+Manifiesto de una carpeta de descargas (.listonda.json, oculto).
 
 Recuerda qué archivo corresponde a cada canción de la playlist, con qué enlace
 de YouTube se descargó y de qué lista viene. Gracias a él, al volver a
@@ -26,7 +26,8 @@ from pathlib import Path
 from .models import Status, Track
 from .youtube import clave_texto
 
-ARCHIVO_MANIFIESTO = ".spotyurl.json"
+ARCHIVO_MANIFIESTO = ".listonda.json"
+MANIFIESTO_ANTIGUO = ".spotyurl.json"   # descargas hechas antes de llamarse Listonda
 VERSION_MANIFIESTO = 1
 _FILE_ATTRIBUTE_HIDDEN = 0x2
 
@@ -83,8 +84,11 @@ def _claves_al_dia(canciones: dict[str, dict]) -> dict[str, dict]:
 
 def leer_manifiesto(folder: Path) -> dict | None:
     """Manifiesto de la carpeta, o None si no existe o está corrupto."""
+    ruta = ruta_manifiesto(folder)
+    if not ruta.exists():
+        ruta = ruta.with_name(MANIFIESTO_ANTIGUO)
     try:
-        datos = json.loads(ruta_manifiesto(folder).read_text(encoding="utf-8"))
+        datos = json.loads(ruta.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     if not isinstance(datos, dict):
@@ -133,6 +137,10 @@ def guardar_manifiesto(folder: Path, data: dict) -> None:
     tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
     tmp.replace(ruta)
     _ocultar(ruta)   # replace quita el atributo oculto en Windows
+    try:
+        ruta.with_name(MANIFIESTO_ANTIGUO).unlink(missing_ok=True)   # ya está en el nuevo
+    except OSError:
+        pass
 
 
 def aplicar_manifiesto(tracks: list[Track], manifiesto: dict) -> int:

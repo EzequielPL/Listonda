@@ -6,12 +6,12 @@ from pathlib import Path
 
 import pytest
 
-from spotyurl import download
-from spotyurl.download import calcular_eta, download_tracks, texto_restante
-from spotyurl.export import ruta_autoguardado
-from spotyurl.manifiesto import contar_quitadas
-from spotyurl.models import Track
-from spotyurl.youtube import url_youtube, youtube_id
+from listonda import download
+from listonda.download import calcular_eta, download_tracks, texto_restante
+from listonda.export import ruta_autoguardado
+from listonda.manifiesto import contar_quitadas
+from listonda.models import Track
+from listonda.youtube import url_youtube, youtube_id
 
 
 def _t(title, sid=""):
@@ -108,8 +108,8 @@ def test_texto_restante_en_el_nucleo():
 # ── El núcleo no importa PySide6 ────────────────────────────────────────────
 
 def test_nucleo_sin_pyside6():
-    codigo = ("import sys; import spotyurl.youtube, spotyurl.export, spotyurl.manifiesto, spotyurl.download, "
-              "spotyurl.spotify, spotyurl.cli; "
+    codigo = ("import sys; import listonda.youtube, listonda.export, listonda.manifiesto, listonda.download, "
+              "listonda.spotify, listonda.cli; "
               "assert not any(m.split('.')[0] in ('PySide6', 'pyperclip') for m in sys.modules), "
               "[m for m in sys.modules if m.startswith(('PySide6', 'pyperclip'))]")
     subprocess.run([sys.executable, "-c", codigo], check=True, cwd=Path(__file__).resolve().parent.parent)

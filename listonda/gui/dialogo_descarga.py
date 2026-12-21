@@ -13,6 +13,7 @@ from ..manifiesto import contar_quitadas, leer_manifiesto
 from ..models import Track
 from ..paths import safe_filename
 from .constantes import plural
+from .tema import px
 
 
 class DialogoDescarga(QDialog):
@@ -22,7 +23,7 @@ class DialogoDescarga(QDialog):
         # Lista completa: sirve para ver si la carpeta destino tiene canciones que ya no están
         self._tracks = tracks or []
         self.setWindowTitle("Descargar audio")
-        self.setMinimumWidth(460)
+        self.setMinimumWidth(px(460))
         self.salida = salida   # carpeta de audio elegida (la ventana la guarda en ajustes)
 
         self.info = QLabel(wordWrap=True)
@@ -58,12 +59,15 @@ class DialogoDescarga(QDialog):
 
         self.botones = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         self.botones.button(QDialogButtonBox.Ok).setText("Descargar")
+        self.botones.button(QDialogButtonBox.Ok).setObjectName("primary")
         self.botones.button(QDialogButtonBox.Cancel).setText("Cancelar")
         self.botones.accepted.connect(self.accept)
         self.botones.rejected.connect(self.reject)
         self.nombre.textChanged.connect(self._validar)
 
         lay = QVBoxLayout(self)
+        lay.setContentsMargins(20, 20, 20, 16)
+        lay.setSpacing(10)
         lay.addLayout(fila_info)
         lay.addWidget(nota)
         if not con_ffmpeg:

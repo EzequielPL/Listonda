@@ -5,12 +5,13 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import QItemSelectionModel, QMimeData, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QAction, QDesktopServices, QFontMetrics, QGuiApplication, QIcon, QKeySequence
+from PySide6.QtCore import QEvent, QItemSelectionModel, QMimeData, QSize, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QAction, QColor, QDesktopServices, QFontMetrics, QGuiApplication, QIcon, QKeySequence
 from PySide6.QtWidgets import (
-    QAbstractItemView, QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame, QHBoxLayout,
-    QHeaderView, QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox, QPlainTextEdit, QProgressBar,
-    QPushButton, QSizePolicy, QStackedWidget, QTableView, QToolButton, QVBoxLayout, QWidget,
+    QAbstractButton, QAbstractItemView, QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame,
+    QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox, QPlainTextEdit, QProgressBar,
+    QPushButton, QSizePolicy, QStackedWidget, QStyle, QStyledItemDelegate, QTableView, QToolButton, QVBoxLayout,
+    QWidget,
 )
 
 from .. import actualizar, youtube
@@ -18,16 +19,23 @@ from ..download import calcular_eta, texto_restante  # noqa: F401  (texto_restan
 from ..export import FORMATOS, IMPORTABLES, default_name, export, from_csv, ruta_autoguardado, to_txt  # noqa: F401
 from ..manifiesto import ARCHIVO_MANIFIESTO, leer_manifiesto
 from ..models import Status
+from ..paths import safe_filename
 from ..sources import parse_source
 from ..spotify import parse_text_list
 from .ajustes import Ajustes
-from .constantes import CACHE_PATH, ICON_PATH, plural
+from .constantes import CACHE_PATH, ICON_PATH, atajo, plural
 from .dialogo_actualizar import abrir_actualizar, texto_version
 from .dialogo_ajustes import DialogoAjustes
 from .dialogo_candidatos import DialogoCandidatos, esperar_busquedas
 from .dialogo_descarga import DialogoDescarga
+from .iconos import poner_icono, punto, renovar_iconos
 from .modelo import FiltroTracks, TrackTableModel
-from .tema import aplicar_tema, colores_estado, repolish
+from .onda import Onda
+from .panel_vacio import PanelVacio
+from .tema import (
+    ALTO_MINIMO, ANCHO_MINIMO, aplicar_tema, colores_estado, paleta, px, repolish, tamano_valido,
+    tamanos_posibles,
+)
 from .workers import DownloadWorker, Worker
 
 
@@ -43,19 +51,15 @@ FILTROS_ESTADO = [
 FILTRO_TODAS, FILTRO_ENCONTRADAS, FILTRO_DUDOSAS, FILTRO_SIN_ENLACE = 0, 1, 2, 3
 # Filtro que pone cada chip de estado al pulsarlo
 FILTRO_CHIP = {Status.OK: FILTRO_ENCONTRADAS, Status.DOUBTFUL: FILTRO_DUDOSAS, Status.FAILED: FILTRO_SIN_ENLACE}
+NOMBRE_TIPO = {"playlist": "Playlist", "mezcla": "Mezcla"}
 # Ancho inicial de cada columna (la última, el enlace, ocupa el resto)
-ANCHOS_COLUMNAS = (48, 260, 180, 76, 120, 100, 260)
+ANCHOS_COLUMNAS = (48, 240, 180, 84, 116, 100, 240)
 
 
 def card() -> QFrame:
     f = QFrame()
     f.setObjectName("card")
     return f
-
-
-def atajo(secuencia) -> str:
-    """Texto del atajo para los tooltips (en macOS sale ⌘ en vez de Ctrl)."""
-    return QKeySequence(secuencia).toString(QKeySequence.NativeText)
 
 
 def nombre_corto(t) -> str:
@@ -84,19 +88,26 @@ def contenido_drop(mime: QMimeData) -> tuple[str, str] | None:
     return None
 
 
+def fecha_reciente(r: dict) -> str:
+    try:
+        return datetime.fromisoformat(r["fecha"]).strftime("%d/%m/%Y")
+    except ValueError:
+        return ""
+
+
 def texto_reciente(r: dict) -> str:
     """«Nombre — 22/10/2026» para el menú Recientes."""
     nombre = r["nombre"] or r["url"]
     if len(nombre) > 50:
         nombre = nombre[:49] + "…"
-    try:
-        return f"{nombre} — {datetime.fromisoformat(r['fecha']).strftime('%d/%m/%Y')}"
-    except ValueError:
-        return nombre
+    fecha = fecha_reciente(r)
+    return f"{nombre} — {fecha}" if fecha else nombre
 
 
 class EtiquetaElidida(QLabel):
     """QLabel de una línea que recorta el texto con «…» al ancho disponible (completo en el tooltip)."""
+
+    cambiada = Signal()
 
     def __init__(self, texto: str = "", **kwargs):
         super().__init__(**kwargs)
@@ -110,6 +121,7 @@ class EtiquetaElidida(QLabel):
         self._completo = texto
         self.setToolTip(texto)
         self._elidir()
+        self.cambiada.emit()
 
     def texto_completo(self) -> str:
         return self._completo
@@ -123,34 +135,45 @@ class EtiquetaElidida(QLabel):
         self._elidir()
 
 
-class Vinilo(QLabel):
-    """Ajusta la ilustración al espacio disponible cuando se abre el registro."""
+class FilaResaltada(QStyledItemDelegate):
+    """Resalta la fila entera bajo el ratón (QSS solo sabe resaltar la celda)."""
+
+    def __init__(self, tabla: QTableView):
+        super().__init__(tabla)
+        self.tabla, self.fila = tabla, -1
+        tabla.setMouseTracking(True)
+        tabla.entered.connect(lambda i: self._poner(i.row()))
+        tabla.viewportEntered.connect(lambda: self._poner(-1))
+        tabla.viewport().installEventFilter(self)
+
+    def _poner(self, fila: int):
+        if fila != self.fila:
+            self.fila = fila
+            self.tabla.viewport().update()
+
+    def eventFilter(self, objeto, event):
+        if event.type() == QEvent.Leave:
+            self._poner(-1)
+        return super().eventFilter(objeto, event)
+
+    def paint(self, painter, option, index):
+        if index.row() == self.fila and not option.state & QStyle.State_Selected:
+            painter.fillRect(option.rect, QColor(paleta()["btn"]))
+        super().paint(painter, option, index)
+
+
+class Chip(QPushButton):
+    """Contador de un estado; al pulsarlo (ratón o teclado) filtra la tabla por ese estado."""
 
     def __init__(self):
-        super().__init__(alignment=Qt.AlignCenter)
-        self.icono = QIcon(str(ICON_PATH.with_name("vinilo.svg")))
-        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Ignored)
-        self.setMaximumHeight(104)
-
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        self.setPixmap(self.icono.pixmap(event.size()))
-
-
-class Chip(QLabel):
-    """Contador de un estado; al pulsarlo filtra la tabla por ese estado."""
-
-    clicked = Signal()
-
-    def __init__(self):
-        super().__init__(objectName="chip")
+        super().__init__(objectName="chip", checkable=True)
         self.setCursor(Qt.PointingHandCursor)
-        self.setAttribute(Qt.WA_Hover)
+        self.color = ""
 
-    def mouseReleaseEvent(self, event):
-        if event.button() == Qt.LeftButton and self.rect().contains(event.position().toPoint()):
-            self.clicked.emit()
-        super().mouseReleaseEvent(event)
+    def set_color(self, color: str):
+        if color != self.color:
+            self.color = color
+            self.setIcon(punto(color))
 
 
 class MainWindow(QMainWindow):
@@ -169,12 +192,11 @@ class MainWindow(QMainWindow):
         self._fase, self._total, self._hechas = "", 0, 0
         self._en_curso = ""             # «Artista – Título» de la canción en curso
         self._verbo = ""                # «Buscando» / «Descargando»
-        self._audio_actual = None       # fila que se está descargando
-        self._t_inicio = 0.0            # cuándo empezó a descargarse
+        self._descargando: dict[int, float] = {}   # fila que se está descargando -> cuándo empezó
+        self.carpeta_auto = ""          # subcarpeta de la última descarga automática de esta lista
         self._duraciones: list[float] = []   # segundos de cada canción descargada (estimación)
-        self.setWindowTitle("Spotify to You-rl")
+        self.setWindowTitle("Listonda")
         self.resize(1120, 760)
-        self.setMinimumSize(820, 560)
         self.setAcceptDrops(True)
 
         self.model = TrackTableModel(self.ajustes["theme"])
@@ -186,23 +208,27 @@ class MainWindow(QMainWindow):
         root = QWidget(objectName="root")
         self.setCentralWidget(root)
         lay = QVBoxLayout(root)
-        lay.setContentsMargins(20, 16, 20, 16)
+        lay.setContentsMargins(24, 16, 24, 16)
         lay.setSpacing(12)
         lay.addLayout(self._cabecera())
         lay.addWidget(self._entrada())
         lay.addWidget(self._aviso_ytdlp())
-        lay.addLayout(self._estado())
+        lay.addWidget(self._estado())
         lay.addLayout(self._filtros())
         lay.addWidget(self._tabla(), 1)
-        lay.addLayout(self._pie())
-        self.log_view = QPlainTextEdit(readOnly=True, maximumBlockCount=2000)
-        self.log_view.setMaximumHeight(140)
+        lay.addWidget(self._pie())
+        self.log_view = QPlainTextEdit(objectName="log", readOnly=True, maximumBlockCount=2000)
+        self.log_view.setPlaceholderText("Aquí aparece el detalle de cada conversión y descarga.")
         self.log_view.setVisible(False)
         lay.addWidget(self.log_view)
         self._atajos()
+        # Al hacer clic en un botón el foco se queda donde estaba: su borde solo sale al navegar con Tab
+        for boton in self.findChildren(QAbstractButton):
+            boton.setFocusPolicy(Qt.TabFocus)
 
         for sig in (self.model.dataChanged, self.model.rowsInserted, self.model.rowsRemoved, self.model.modelReset):
             sig.connect(self._refrescar)
+        self._ajustar_tamanos()
         self._restaurar_estado_ui()
         (self.url if self.modo == 0 else self.texto).setFocus()
         self._validar_entrada()
@@ -216,37 +242,34 @@ class MainWindow(QMainWindow):
     # Construcción ────────────────────────────────────────────────────────────
 
     def _cabecera(self):
-        titulo = QLabel("Spotify to You-rl", objectName="title")
-        sub = QLabel("Tus listas de Spotify, Apple Music y YouTube", objectName="subtitle")
-        col = QVBoxLayout()
-        col.setSpacing(0)
-        col.addWidget(titulo)
-        col.addWidget(sub)
+        titulo = QLabel("Listonda", objectName="title")
 
         self.btn_tema = QPushButton(objectName="ghost")
-        self.btn_tema.setToolTip("Cambiar tema claro/oscuro")
         self.btn_tema.clicked.connect(self._cambiar_tema)
         self._texto_tema()
-        btn_ajustes = QPushButton("⚙  Ajustes", objectName="ghost")
+        btn_ajustes = QPushButton("Ajustes", objectName="ghost")
+        poner_icono(btn_ajustes, "ajustes", "muted")
         btn_ajustes.clicked.connect(self._abrir_ajustes)
         # Cmd+, en macOS (en Windows no hay atajo estándar y no hace nada)
         preferencias = QAction(self, shortcut=QKeySequence(QKeySequence.Preferences))
         preferencias.triggered.connect(self._abrir_ajustes)
         self.addAction(preferencias)
 
-        logo = QLabel()
-        logo.setPixmap(QIcon(str(ICON_PATH)).pixmap(50, 50))
+        logo = self.logo = QLabel()
 
-        self.btn_recientes = QToolButton(text="Recientes  ▾", objectName="ghost", popupMode=QToolButton.InstantPopup)
+        self.btn_recientes = QToolButton(text="Recientes", objectName="ghost", popupMode=QToolButton.InstantPopup,
+                                         toolButtonStyle=Qt.ToolButtonTextBesideIcon)
+        poner_icono(self.btn_recientes, "recientes", "muted")
         self.btn_recientes.setToolTip("Volver a convertir o actualizar una lista reciente")
         self.menu_recientes = QMenu(self.btn_recientes)
         self.menu_recientes.aboutToShow.connect(self._construir_menu_recientes)
         self.btn_recientes.setMenu(self.menu_recientes)
 
         h = QHBoxLayout()
-        h.setSpacing(12)
+        h.setSpacing(4)
         h.addWidget(logo)
-        h.addLayout(col, 1)
+        h.addSpacing(6)
+        h.addWidget(titulo, 1)
         h.addWidget(self.btn_recientes)
         h.addWidget(self.btn_tema)
         h.addWidget(btn_ajustes)
@@ -255,34 +278,41 @@ class MainWindow(QMainWindow):
     def _entrada(self):
         c = self.tarjeta_entrada = card()
         v = QVBoxLayout(c)
-        v.setContentsMargins(16, 14, 16, 14)
+        v.setContentsMargins(14, 12, 14, 14)
         v.setSpacing(10)
 
         self.seg_enlace = QPushButton("Enlace de la lista", objectName="segment", checkable=True, checked=True)
         self.seg_texto = QPushButton("Lista de texto", objectName="segment", checkable=True)
-        self.seg_enlace.setProperty("pos", "left")
-        self.seg_texto.setProperty("pos", "right")
         grupo = QButtonGroup(self)
         grupo.setExclusive(True)
         for i, b in enumerate((self.seg_enlace, self.seg_texto)):
             grupo.addButton(b, i)
         grupo.idClicked.connect(self._cambiar_modo)
         segs = QHBoxLayout()
-        segs.setSpacing(0)
+        segs.setSpacing(4)
         segs.addWidget(self.seg_enlace)
         segs.addWidget(self.seg_texto)
         segs.addStretch(1)
         self.lbl_ayuda = QLabel(objectName="muted")
         segs.addWidget(self.lbl_ayuda)
+        segs.addSpacing(12)
+        self.chk_auto = QCheckBox("Descargar al terminar")
+        self.chk_auto.setToolTip("Al acabar de convertir, descarga el audio sin preguntar en tu carpeta de audio.\n"
+                                 "Las dudosas no se descargan solas: revísalas y pulsa «Descargar audio».")
+        self.chk_auto.setChecked(self.ajustes["auto_download"])
+        self.chk_auto.toggled.connect(lambda si: self.ajustes.__setitem__("auto_download", si))
+        segs.addWidget(self.chk_auto)
         v.addLayout(segs)
 
-        self.url = QLineEdit(objectName="sourceUrl", placeholderText="Pega el enlace de una playlist o un álbum público")
+        self.url = QLineEdit(objectName="sourceUrl", placeholderText="Pega un enlace de Spotify, Apple Music o YouTube")
         self.url.setClearButtonEnabled(True)
-        self.url.setToolTip(f"Enlace de Spotify, Apple Music o YouTube ({atajo('Ctrl+L')})")
+        self.url.setAccessibleName("Enlace de la lista")
+        self.url.setToolTip(f"Enlace de una playlist o un álbum público ({atajo('Ctrl+L')})")
         self.url.setAcceptDrops(False)   # lo arrastrado lo gestiona la ventana (rellena y convierte)
         self.url.textChanged.connect(self._validar_entrada)
         self.url.returnPressed.connect(self._convertir)
         pegar = self.btn_pegar = QPushButton("Pegar", objectName="paste")
+        poner_icono(pegar, "pegar")
         pegar.setToolTip("Pega el enlace del portapapeles y, si es válido, convierte")
         pegar.clicked.connect(self._pegar)
         pagina_url = QWidget()
@@ -292,7 +322,8 @@ class MainWindow(QMainWindow):
         hu.addWidget(pegar)
 
         self.texto = QPlainTextEdit(placeholderText="Una canción por línea:\nBruno Mars - Locked Out of Heaven\nRosalía - Despechá")
-        self.texto.setFixedHeight(110)
+        self.texto.setTabChangesFocus(True)   # Tab sale del campo en vez de escribir un tabulador
+        self.texto.setAccessibleName("Lista de texto, una canción por línea")
         self.texto.setAcceptDrops(False)
         self.texto.textChanged.connect(self._validar_entrada)
 
@@ -300,6 +331,7 @@ class MainWindow(QMainWindow):
         self.modo = 0
 
         self.btn_convertir = QPushButton("Convertir", objectName="primary")
+        self.btn_convertir.setProperty("grande", True)
         self.btn_convertir.setCursor(Qt.PointingHandCursor)
         self.btn_convertir.clicked.connect(self._convertir)
         h = QHBoxLayout()
@@ -310,7 +342,7 @@ class MainWindow(QMainWindow):
         h.addLayout(col, 1)
         h.addWidget(self.btn_convertir, 0, Qt.AlignTop)
         v.addLayout(h)
-        c.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
+        c.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
         self._cambiar_modo(0)
         return c
 
@@ -321,8 +353,10 @@ class MainWindow(QMainWindow):
         self.lbl_aviso_ytdlp.setWordWrap(True)
         btn = QPushButton("Actualizar")
         btn.clicked.connect(self._actualizar_ytdlp)
-        cerrar = self.btn_cerrar_aviso = QPushButton("×", objectName="ghost")
+        cerrar = self.btn_cerrar_aviso = QPushButton(objectName="ghost")
+        poner_icono(cerrar, "cerrar", "muted")
         cerrar.setToolTip("Ocultar el aviso")
+        cerrar.setAccessibleName("Ocultar el aviso")
         cerrar.clicked.connect(lambda: f.setVisible(False))
         h = QHBoxLayout(f)
         h.setContentsMargins(12, 6, 6, 6)
@@ -333,8 +367,10 @@ class MainWindow(QMainWindow):
         return f
 
     def _estado(self):
-        self.lbl_fase = EtiquetaElidida("Listo", objectName="muted")
+        """Qué está pasando, los contadores y la onda de la lista con el avance debajo."""
+        self.lbl_fase = EtiquetaElidida("Listo", objectName="fase")
         self.btn_archivo = QPushButton("Abrir carpeta", objectName="ghost")
+        poner_icono(self.btn_archivo, "carpeta", "muted")
         self.btn_archivo.setVisible(False)
         self.btn_archivo.clicked.connect(self._abrir_carpeta)
         self.barra = QProgressBar(textVisible=False)
@@ -345,25 +381,44 @@ class MainWindow(QMainWindow):
         self.btn_cancelar.clicked.connect(self._cancelar)
         self.chips = {Status.OK: Chip(), Status.DOUBTFUL: Chip(), Status.FAILED: Chip()}
         h = QHBoxLayout()
+        h.setSpacing(8)
         h.addWidget(self.lbl_fase, 1)
         h.addWidget(self.btn_archivo)
-        h.addWidget(self.barra, 1)
         h.addWidget(self.btn_cancelar)
         for estado, chip in self.chips.items():
-            chip.clicked.connect(lambda e=estado: self._on_chip(e))
+            chip.clicked.connect(lambda _marcado, e=estado: self._on_chip(e))
             h.addWidget(chip)
-        return h
+        self.onda = Onda(self.model)
+        self.onda.fila_pulsada.connect(self._ir_a_fila)
+        self.zona_estado = QWidget()
+        self.zona_estado.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)
+        v = QVBoxLayout(self.zona_estado)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(6)
+        v.addLayout(h)
+        v.addWidget(self.onda)
+        v.addWidget(self.barra)
+        self.lbl_fase.cambiada.connect(self._mostrar_estado)
+        return self.zona_estado
+
+    def _mostrar_estado(self):
+        """Sin lista ni nada que contar, el panel vacío ya explica qué hacer: sobra la línea «Listo»."""
+        self.zona_estado.setVisible(
+            bool(self.model.tracks) or self.ocupado or self.lbl_fase.texto_completo() != "Listo")
 
     def _filtros(self):
         self.filtro_texto = QLineEdit(placeholderText="Filtrar por título, artista o álbum…")
         self.filtro_texto.setClearButtonEnabled(True)
         self.filtro_texto.setToolTip(f"Filtrar ({atajo('Ctrl+F')})")
+        self.filtro_texto.setAccessibleName("Filtrar por título, artista o álbum")
         self.filtro_estado = QComboBox()
+        self.filtro_estado.setAccessibleName("Filtrar por estado")
         for nombre, _ in FILTROS_ESTADO:
             self.filtro_estado.addItem(nombre)
         self.filtro_texto.textChanged.connect(self._aplicar_filtro)
         self.filtro_estado.currentIndexChanged.connect(self._aplicar_filtro)
         self.btn_revisar = QPushButton("Revisar dudosas")
+        poner_icono(self.btn_revisar, "revisar")
         self.btn_revisar.setToolTip("Recorre las dudosas una a una para elegir la versión correcta")
         self.btn_revisar.clicked.connect(self._revisar_dudosas)
         h = QHBoxLayout()
@@ -375,18 +430,19 @@ class MainWindow(QMainWindow):
     def _tabla(self):
         self.tabla = QTableView()
         self.tabla.setModel(self.proxy)
-        self.tabla.setAlternatingRowColors(True)
+        self.tabla.setAccessibleName("Canciones de la lista")
+        self.tabla.setTabKeyNavigation(False)   # Tab pasa al siguiente control; por la tabla se va con las flechas
+        self.tabla.setItemDelegate(FilaResaltada(self.tabla))
         self.tabla.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.tabla.setEditTriggers(QAbstractItemView.DoubleClicked | QAbstractItemView.EditKeyPressed)
         self.tabla.setShowGrid(False)
         self.tabla.setWordWrap(False)
         self.tabla.verticalHeader().setVisible(False)
-        self.tabla.verticalHeader().setDefaultSectionSize(40)
         hh = self.tabla.horizontalHeader()
         hh.setHighlightSections(False)
         hh.setSectionResizeMode(QHeaderView.Interactive)
         for col, ancho in enumerate(ANCHOS_COLUMNAS):
-            self.tabla.setColumnWidth(col, ancho)
+            self.tabla.setColumnWidth(col, px(ancho))
         hh.setStretchLastSection(True)
         # Ordenar por columnas (# y Duración como números, ver FiltroTracks); por defecto, el orden de la lista
         hh.setSortIndicator(TrackTableModel.COL_NUM, Qt.AscendingOrder)
@@ -408,32 +464,25 @@ class MainWindow(QMainWindow):
         self.accion_elegir.triggered.connect(self._elegir_version)
         self.addAction(self.accion_elegir)
 
-        self.vacio = QFrame(objectName="emptyPanel")
-        panel = QVBoxLayout(self.vacio)
-        panel.setSpacing(10)
-        panel.addStretch()
-        panel.addWidget(Vinilo(), 2)
-        self.titulo_vacio = QLabel(objectName="emptyTitle", alignment=Qt.AlignCenter)
-        panel.addWidget(self.titulo_vacio)
-        self.guia_vacio = QLabel(objectName="empty", alignment=Qt.AlignCenter)
-        panel.addWidget(self.guia_vacio)
-        self.btn_importar = QPushButton("Abrir archivo CSV")
-        self.btn_importar.clicked.connect(lambda: self._abrir_csv())
-        panel.addWidget(self.btn_importar, 0, Qt.AlignHCenter)
-        panel.addStretch()
+        self.vacio = PanelVacio(self._abrir_reciente, self._actualizar_descarga)
+        self.vacio.abrir_csv.connect(lambda: self._abrir_csv())
         self.stack_tabla = QStackedWidget()
         self.stack_tabla.addWidget(self.vacio)
         self.stack_tabla.addWidget(self.tabla)
         return self.stack_tabla
 
     def _pie(self):
-        self.btn_reintentar = QPushButton("↻  Reintentar fallidas")
+        self.btn_reintentar = QPushButton("Reintentar fallidas")
+        poner_icono(self.btn_reintentar, "actualizar")
         self.btn_reintentar.clicked.connect(self._reintentar_fallidas)
         self.btn_copiar = QPushButton("Copiar todo")
+        poner_icono(self.btn_copiar, "copiar")
         self.btn_copiar.setToolTip(f"Copiar todos los enlaces ({atajo('Ctrl+Shift+C')})")
         self.btn_copiar.clicked.connect(self._copiar_todo)
         # «Archivo»: abrir un .csv, exportar y actualizar una descarga
-        self.btn_exportar = QToolButton(text="Archivo  ▾", popupMode=QToolButton.InstantPopup)
+        self.btn_exportar = QToolButton(text="Archivo", objectName="ghost", popupMode=QToolButton.InstantPopup,
+                                        toolButtonStyle=Qt.ToolButtonTextBesideIcon)
+        poner_icono(self.btn_exportar, "archivo", "muted")
         self.btn_exportar.setToolTip("Abrir un .csv, exportar la lista o actualizar una descarga")
         menu = QMenu(self.btn_exportar)
         menu.addAction("Abrir .csv…", lambda: self._abrir_csv()).setToolTip(
@@ -442,24 +491,28 @@ class MainWindow(QMainWindow):
         self.acciones_exportar = [menu.addAction(f"Exportar · {desc}", lambda e=ext: self._exportar(e))
                                   for ext, desc in FORMATOS.items()]
         menu.addSeparator()
-        menu.addAction("⟳  Actualizar descarga…", lambda: self._actualizar_descarga()).setToolTip(
+        menu.addAction("Actualizar descarga…", lambda: self._actualizar_descarga()).setToolTip(
             "Trae lo nuevo de la playlist de una carpeta ya descargada")
         menu.setToolTipsVisible(True)
         self.btn_exportar.setMenu(menu)
-        self.btn_descargar = QPushButton("⬇  Descargar audio")
+        self.btn_descargar = QPushButton("Descargar audio", objectName="primary")
+        poner_icono(self.btn_descargar, "descargar", "on_accent")
         self.btn_descargar.setToolTip("Descarga el audio de las canciones con enlace a una carpeta")
         self.btn_descargar.clicked.connect(lambda: self._descargar())
         self.btn_log = QPushButton("Registro", objectName="ghost", checkable=True)
+        poner_icono(self.btn_log, "registro", "muted")
         self.btn_log.toggled.connect(self._on_log)
 
-        h = QHBoxLayout()
+        self.pie = QWidget()
+        h = QHBoxLayout(self.pie)
+        h.setContentsMargins(0, 0, 0, 0)
         h.addWidget(self.btn_log)
         h.addWidget(self.btn_exportar)
         h.addStretch(1)
         h.addWidget(self.btn_reintentar)
         h.addWidget(self.btn_copiar)
         h.addWidget(self.btn_descargar)
-        return h
+        return self.pie
 
     def _atajos(self):
         def accion(teclas, slot, contexto=Qt.WindowShortcut) -> QAction:
@@ -474,6 +527,9 @@ class MainWindow(QMainWindow):
         # Solo activa con trabajo en curso: así no roba Esc a editores ni menús
         self.accion_cancelar = accion(["Esc"], self._cancelar)
         self.accion_cancelar.setEnabled(False)
+        accion(["Ctrl++", "Ctrl+="], lambda: self._paso_tamano(1))
+        accion(["Ctrl+-"], lambda: self._paso_tamano(-1))
+        accion(["Ctrl+0"], lambda: self._cambiar_tamano(100))
         accion(["Ctrl+F"], self._foco_filtro)
         accion(["Ctrl+L"], self._foco_enlace)
         accion(["Ctrl+Shift+C"], lambda: self.btn_copiar.isEnabled() and self._copiar_todo())
@@ -500,7 +556,7 @@ class MainWindow(QMainWindow):
             self.url.setProperty("state", "" if not txt else "valid" if src else "invalid")
             repolish(self.url)
             self.lbl_ayuda.setText(
-                "" if not txt else f"{src.provider} · {'Playlist' if src.kind == 'playlist' else 'Álbum'}" if src
+                "" if not txt else f"{src.provider} · {NOMBRE_TIPO.get(src.kind, 'Álbum')}" if src
                 else "Enlace no reconocido"
             )
             ok = src is not None
@@ -522,12 +578,11 @@ class MainWindow(QMainWindow):
         hay = bool(self.model.tracks)
         filtro = self.filtro_estado.currentIndex()
         for estado, chip in self.chips.items():
-            chip.setText(f"<span style='color:{color[estado]}'>●</span>  {textos[estado]}")
+            chip.setText(textos[estado])
+            chip.set_color(color[estado])
             chip.setVisible(hay)
             activo = filtro == FILTRO_CHIP[estado]
-            if chip.property("activo") != activo:
-                chip.setProperty("activo", activo)
-                repolish(chip)
+            chip.setChecked(activo)
             chip.setToolTip("Mostrar todas" if activo else f"Mostrar solo: {FILTROS_ESTADO[FILTRO_CHIP[estado]][0].lower()}")
         self.stack_tabla.setCurrentIndex(1 if hay else 0)
         # La columna Audio solo aparece cuando hay una descarga (en curso o terminada)
@@ -536,15 +591,22 @@ class MainWindow(QMainWindow):
             self.tabla.setColumnHidden(TrackTableModel.COL_AUDIO, sin_audio)
         con_enlace = any(t.youtube_url for t in self.model.tracks)
         libre = not self.ocupado
-        for control in (self.filtro_texto, self.filtro_estado, self.btn_copiar, self.btn_descargar):
+        self._mostrar_estado()
+        if self.btn_convertir.property("discreto") != hay:
+            self.btn_convertir.setProperty("discreto", hay)
+            repolish(self.btn_convertir)
+        for control in (self.onda, self.filtro_texto, self.filtro_estado, self.btn_copiar, self.btn_descargar):
             control.setVisible(hay)
         reintentables = c[Status.FAILED] + c[Status.PENDING] > 0 and c[Status.PENDING] != len(self.model.tracks)
         self.btn_reintentar.setVisible(libre and reintentables)
-        self.btn_importar.setVisible(libre)
+        # Sin lista ni registro que consultar, el pie solo tendría botones que no hacen nada
+        self.pie.setVisible(hay or not libre or self.btn_log.isChecked() or not self.log_view.document().isEmpty())
+        self.vacio.btn_importar.setVisible(libre)
         if not hay:
-            self.titulo_vacio.setText("Arrastra tu lista aquí" if libre else "Preparando tu lista…")
-            self.guia_vacio.setText("Suelta un enlace de Spotify, Apple Music o YouTube, o un archivo TXT o CSV." if libre
+            self.vacio.titulo.setText("Arrastra tu lista aquí" if libre else "Preparando tu lista…")
+            self.vacio.guia.setText("Vale un enlace o un archivo TXT o CSV." if libre
                                     else "Las canciones aparecerán aquí a medida que se carguen.")
+            self.vacio.set_recientes(self.ajustes.recientes() if libre else [], fecha_reciente)
         self.btn_copiar.setEnabled(con_enlace and libre)
         self.btn_exportar.setEnabled(libre)
         for a in self.acciones_exportar:
@@ -558,6 +620,8 @@ class MainWindow(QMainWindow):
 
     def _set_ocupado(self, ocupado: bool):
         # Mientras hay trabajo, Convertir se desactiva y se cancela con el botón junto a la barra (o Esc)
+        if ocupado:
+            self.centralWidget().setFocus()   # si no, al desactivar el campo el foco salta a un botón cualquiera
         self.btn_convertir.setEnabled(not ocupado)
         for w in (self.seg_enlace, self.seg_texto, self.url, self.texto, self.btn_pegar):
             w.setEnabled(not ocupado)
@@ -589,7 +653,7 @@ class MainWindow(QMainWindow):
 
     def _on_log(self, visible: bool):
         self.log_view.setVisible(visible)
-        self.ajustes["log_open"] = visible
+        self._refrescar()
 
     # Estado persistente de la ventana ────────────────────────────────────────
 
@@ -602,14 +666,12 @@ class MainWindow(QMainWindow):
         if cabecera is not None and self.ajustes["header_cols"] == self.model.columnCount():
             self.tabla.horizontalHeader().restoreState(cabecera)
         self._cambiar_modo(1 if self.ajustes["input_mode"] == 1 else 0)
-        self.btn_log.setChecked(self.ajustes["log_open"])
 
     def _guardar_estado_ui(self):
         self.ajustes.set_bytes("ui/geometry", self.saveGeometry())
         self.ajustes.set_bytes("ui/header", self.tabla.horizontalHeader().saveState())
         self.ajustes["header_cols"] = self.model.columnCount()
         self.ajustes["input_mode"] = self.modo
-        self.ajustes["log_open"] = self.btn_log.isChecked()
 
     # Arrastrar y soltar / portapapeles ───────────────────────────────────────
 
@@ -617,6 +679,7 @@ class MainWindow(QMainWindow):
         for panel in (self.tarjeta_entrada, self.vacio):
             panel.setProperty("drop", si)
             repolish(panel)
+        self.vacio.onda.activar(si)
 
     def dragEnterEvent(self, event):
         if not self.ocupado and contenido_drop(event.mimeData()):
@@ -721,7 +784,7 @@ class MainWindow(QMainWindow):
         """Cambia de lista: pone `tracks` en la tabla (vacía si no hay) y su nombre y enlace."""
         self.btn_archivo.setVisible(False)
         self.nombre_lista, self.origen_lista = nombre, origen
-        self.total_verificado = None
+        self.total_verificado, self.carpeta_auto = None, ""
         self.filtro_estado.setCurrentIndex(0)   # un filtro de la lista anterior escondería filas
         self.model.set_tracks(tracks or [])
 
@@ -752,7 +815,7 @@ class MainWindow(QMainWindow):
     def _on_fase(self, texto: str, total: int):
         self._fase, self._total, self._hechas = texto, total, 0
         self._en_curso, self._verbo = "", ""
-        self._audio_actual, self._duraciones = None, []
+        self._descargando, self._duraciones = {}, []
         self.barra.setRange(0, total)
         self.barra.setValue(0)
         self._texto_progreso()
@@ -776,8 +839,11 @@ class MainWindow(QMainWindow):
         n = min(self._hechas + 1, self._total)
         texto = f"{self._verbo} {n}/{self._total} · {self._en_curso}"
         if self._verbo == "Descargando":
-            en_curso = time.monotonic() - self._t_inicio if self._audio_actual is not None else None
-            restante = calcular_eta(self._duraciones, self._total, self._hechas, en_curso)
+            a_la_vez = min(getattr(self.worker, "simultaneas", 1), self._total - self._hechas)
+            if a_la_vez > 1:
+                texto = f"Descargando {a_la_vez} a la vez · {self._hechas}/{self._total}"
+            en_curso = time.monotonic() - min(self._descargando.values()) if self._descargando else None
+            restante = calcular_eta(self._duraciones, self._total, self._hechas, en_curso, a_la_vez)
             if restante is not None:
                 texto += f" · {texto_restante(restante)}"
         self.lbl_fase.setText(texto)
@@ -789,17 +855,18 @@ class MainWindow(QMainWindow):
             self._texto_progreso()
 
     def _on_audio(self, row: int, estado: str, pct: float):
-        from ..download import ESTADO_DESCARGANDO, ESTADO_ERROR, ESTADO_OK
+        from ..download import ESTADO_COLA, ESTADO_DESCARGANDO, ESTADO_ERROR, ESTADO_OK
 
         self.model.set_audio(row, estado, pct)
         ahora = time.monotonic()
-        if estado == ESTADO_DESCARGANDO and row != self._audio_actual:
-            self._audio_actual, self._t_inicio = row, ahora
+        if estado == ESTADO_DESCARGANDO and row not in self._descargando:
+            self._descargando[row] = ahora
             if 0 <= row < len(self.model.tracks):
                 self._verbo, self._en_curso = "Descargando", nombre_corto(self.model.tracks[row])
-        elif estado in (ESTADO_OK, ESTADO_ERROR) and row == self._audio_actual:
-            self._duraciones.append(ahora - self._t_inicio)
-            self._audio_actual = None
+        elif estado in (ESTADO_OK, ESTADO_ERROR) and row in self._descargando:
+            self._duraciones.append(ahora - self._descargando.pop(row))
+        elif estado == ESTADO_COLA:
+            self._descargando.pop(row, None)   # cancelada
         self._texto_progreso()
 
     def _on_nombre(self, nombre: str):
@@ -826,6 +893,8 @@ class MainWindow(QMainWindow):
             # Se pidió salir con el trabajo en curso: el hilo ya terminó, ahora sí
             QTimer.singleShot(0, self.close)
             return
+        if w.errores and not cancelado:
+            self.btn_log.setChecked(True)   # el registro solo se abre solo cuando hay algo que contar
         if not self.isActiveWindow():
             QApplication.alert(self)   # parpadea en la barra de tareas / rebota en el Dock
         if isinstance(w, DownloadWorker):
@@ -859,8 +928,12 @@ class MainWindow(QMainWindow):
                 self.btn_archivo.setVisible(True)
             except OSError as e:
                 self._log(f"No se pudo guardar el .txt: {e}")
-        if w.sync_folder is not None and not cancelado and not w.fallo and tracks:
+        if cancelado or w.fallo or not tracks:
+            return
+        if w.sync_folder is not None:
             self._descargar_sincronizacion(w)
+        elif guardar and self.ajustes["auto_download"]:   # `guardar`: una conversión entera, no un reintento suelto
+            self._descargar_automatico()
 
     def _fin_descarga(self, w: DownloadWorker, cancelado: bool):
         r = w.result
@@ -876,7 +949,7 @@ class MainWindow(QMainWindow):
         resumen = (f"Descargadas {len(r.ok)} · ya estaban {len(r.skipped)} · renumeradas {len(r.renamed)}"
                    f" · quitadas {len(r.removed)} · fallidas {len(r.failed)}")
         if w.dudosas:
-            resumen += f" · {plural(w.dudosas, 'dudosa', 'dudosas')} para revisar"
+            resumen += f" · {plural(w.dudosas, 'dudosa', 'dudosas')} {'sin descargar' if w.sin_dudosas else 'para revisar'}"
         self.lbl_fase.setText(f"Cancelado: {resumen}" if cancelado else resumen)
         self._log(resumen)
         if r.removed and not w.mover_quitadas:
@@ -955,7 +1028,7 @@ class MainWindow(QMainWindow):
         menu.addAction("Pegar otro enlace…", lambda: self.tabla.edit(
             self.proxy.mapFromSource(self.model.index(rows[0], TrackTableModel.COL_ENLACE)))).setEnabled(libre)
         menu.addSeparator()
-        menu.addAction("⬇  Descargar seleccionadas…", lambda: self._descargar(rows)).setEnabled(
+        menu.addAction("Descargar seleccionadas…", lambda: self._descargar(rows)).setEnabled(
             libre and any(self.model.tracks[r].youtube_url for r in rows))
         menu.addAction("Quitar de la lista", self._quitar_seleccion).setEnabled(libre)
         menu.exec(self.tabla.viewport().mapToGlobal(pos))
@@ -985,6 +1058,13 @@ class MainWindow(QMainWindow):
 
     def _fila_proxy(self, row: int) -> int:
         return self.proxy.mapFromSource(self.model.index(row, 0)).row()
+
+    def _ir_a_fila(self, row: int):
+        """Lleva a la canción pulsada en la onda (quita el filtro si la esconde)."""
+        if self._fila_proxy(row) < 0:
+            self.filtro_texto.clear()
+            self.filtro_estado.setCurrentIndex(FILTRO_TODAS)
+        self._seleccionar_fila_proxy(self._fila_proxy(row))
 
     def _tras_corregir(self, fila_proxy: int):
         """Con el filtro «Dudosas», la corregida desaparece: se selecciona la siguiente."""
@@ -1103,7 +1183,8 @@ class MainWindow(QMainWindow):
         n = sum(bool(t.youtube_url) for t in tracks)
         if self.ocupado or not n:
             return
-        dlg = DialogoDescarga(n, Path(self.ajustes["audio_dir"]), self.nombre_lista or "Lista de canciones",
+        dlg = DialogoDescarga(n, Path(self.ajustes["audio_dir"]),
+                              self.carpeta_auto or self.nombre_lista or "Lista de canciones",
                               self.ajustes["audio_format"], ffmpeg_disponible(), self, tracks=tracks)
         if self.origen_lista and (self.total_verificado != len(tracks) or not all(t.source_id for t in tracks)):
             dlg.bloquear_quitadas()
@@ -1116,6 +1197,38 @@ class MainWindow(QMainWindow):
         self._lanzar(DownloadWorker(self.ajustes.snapshot(), tracks, dlg.salida / dlg.carpeta(),
                                     album=self.nombre_lista, origen=self.origen_lista,
                                     mover_quitadas=dlg.mover_quitadas()), guardar=False)
+
+    def _carpeta_automatica(self) -> Path:
+        """
+        Subcarpeta para una descarga sin preguntar: la de esta misma lista si ya se descargó
+        o una nueva. Nunca la de otra lista que se llame igual (se mezclarían).
+        """
+        base = Path(self.ajustes["audio_dir"])
+        nombre = safe_filename(self.nombre_lista) or "Lista de canciones"
+        k = 1
+        while True:
+            carpeta = base / (nombre if k == 1 else f"{nombre} ({k})")
+            manifiesto = leer_manifiesto(carpeta) if carpeta.is_dir() else None
+            if not carpeta.exists() or (self.origen_lista and (manifiesto or {}).get("origen") == self.origen_lista):
+                return carpeta
+            k += 1
+
+    def _descargar_automatico(self):
+        """«Descargar al terminar»: sin diálogo y sin las dudosas (podrían ser otra canción)."""
+        dudosas = sum(t.status == Status.DOUBTFUL for t in self.model.tracks)
+        tracks = [dataclasses.replace(t, youtube_url="") if t.status == Status.DOUBTFUL else dataclasses.replace(t)
+                  for t in self.model.tracks]
+        if not any(t.youtube_url for t in tracks):
+            return
+        carpeta = self._carpeta_automatica()
+        self.carpeta_auto = carpeta.name   # «Descargar audio» propondrá la misma para las que falten
+        self._log(f"Descarga automática en {carpeta}")
+        if dudosas:
+            self._log(f"{plural(dudosas, 'dudosa', 'dudosas')} sin descargar: revísalas y pulsa «Descargar audio».")
+        self.model.limpiar_audio()
+        d = DownloadWorker(self.ajustes.snapshot(), tracks, carpeta, album=self.nombre_lista, origen=self.origen_lista)
+        d.dudosas, d.sin_dudosas = dudosas, True
+        self._lanzar(d, guardar=False)
 
     # Actualizar una descarga (sincronizar) ───────────────────────────────────
 
@@ -1207,7 +1320,7 @@ class MainWindow(QMainWindow):
                 sub = menu.addMenu(texto)
                 sub.setToolTip(r["url"])
                 sub.addAction("Convertir de nuevo", lambda r=r: self._abrir_reciente(r)).setEnabled(libre)
-                sub.addAction("⟳  Actualizar descarga", lambda r=r: self._actualizar_descarga(Path(r["carpeta"]))
+                sub.addAction("Actualizar descarga", lambda r=r: self._actualizar_descarga(Path(r["carpeta"]))
                               ).setEnabled(libre)
                 sub.addAction("Abrir carpeta", lambda r=r: self._abrir_carpeta_reciente(r))
             else:
@@ -1215,7 +1328,7 @@ class MainWindow(QMainWindow):
                 a.setToolTip(r["url"])
                 a.setEnabled(libre)
         menu.addSeparator()
-        menu.addAction("⟳  Actualizar una descarga…", lambda: self._actualizar_descarga()).setEnabled(libre)
+        menu.addAction("Actualizar una descarga…", lambda: self._actualizar_descarga()).setEnabled(libre)
         menu.addAction("Borrar recientes", self._borrar_recientes).setEnabled(bool(recientes))
         menu.setToolTipsVisible(True)
 
@@ -1235,6 +1348,7 @@ class MainWindow(QMainWindow):
 
     def _borrar_recientes(self):
         self.ajustes.borrar_recientes()
+        self._refrescar()
         self.lbl_fase.setText("Lista de recientes borrada")
 
     # Abrir un .csv ───────────────────────────────────────────────────────────
@@ -1300,16 +1414,56 @@ class MainWindow(QMainWindow):
 
     def _abrir_ajustes(self):
         DialogoAjustes(self.ajustes, self).exec()
+        self.chk_auto.setChecked(self.ajustes["auto_download"])
+        self._cambiar_tamano(self.ajustes["text_size"])
+
+    def _ajustar_tamanos(self):
+        """Medidas que no salen de la hoja de estilos, al tamaño de texto elegido."""
+        pantalla = self.screen().availableGeometry()
+        self.setMinimumSize(min(px(ANCHO_MINIMO), pantalla.width()), min(px(ALTO_MINIMO), pantalla.height() - 40))
+        self.logo.setPixmap(QIcon(str(ICON_PATH)).pixmap(px(32), px(32)))
+        for control in (self.url, self.btn_pegar, self.btn_convertir):
+            control.setFixedHeight(px(44))
+        self.texto.setFixedHeight(px(110))
+        self.log_view.setFixedHeight(px(88))
+        self.tabla.verticalHeader().setDefaultSectionSize(px(40))
+        for chip in self.chips.values():
+            chip.setIconSize(QSize(px(16), px(16)))
+        self.vacio.ajustar_tamano()
+
+    def _cambiar_tamano(self, tamano: int):
+        """Cambia el tamaño de los textos al momento y lo recuerda."""
+        tamano = tamano_valido(tamano, self.screen().availableGeometry().width())
+        self.ajustes["text_size"] = tamano
+        antes = px(1000)
+        if tamano * 10 == antes:
+            return
+        aplicar_tema(QApplication.instance(), self.ajustes["theme"], tamano)
+        self._ajustar_tamanos()
+        for col, ancho in enumerate(ANCHOS_COLUMNAS):   # conserva las proporciones que haya elegido el usuario
+            actual = self.tabla.columnWidth(col)        # 0 si está oculta
+            self.tabla.setColumnWidth(col, round(actual * px(1000) / antes) if actual else px(ancho))
+        renovar_iconos(self.findChildren(QAbstractButton))
+
+    def _paso_tamano(self, paso: int):
+        posibles = tamanos_posibles(self.screen().availableGeometry().width())
+        i = posibles.index(tamano_valido(self.ajustes["text_size"], self.screen().availableGeometry().width()))
+        self._cambiar_tamano(posibles[max(0, min(len(posibles) - 1, i + paso))])
 
     def _texto_tema(self):
-        self.btn_tema.setText("☀  Claro" if self.ajustes["theme"] == "dark" else "☾  Oscuro")
+        oscuro = self.ajustes["theme"] == "dark"
+        texto = f"Cambiar al tema {'claro' if oscuro else 'oscuro'}"
+        self.btn_tema.setToolTip(texto)
+        self.btn_tema.setAccessibleName(texto)
+        poner_icono(self.btn_tema, "sol" if oscuro else "luna", "muted")
 
     def _cambiar_tema(self):
         self.ajustes["theme"] = "light" if self.ajustes["theme"] == "dark" else "dark"
         aplicar_tema(QApplication.instance(), self.ajustes["theme"])
         self.model.set_tema(self.ajustes["theme"])
         self._texto_tema()
-        self._refrescar()   # los chips llevan el color en su HTML
+        renovar_iconos(self.findChildren(QAbstractButton))
+        self._refrescar()   # los chips llevan el color en su punto
 
     def closeEvent(self, event):
         if self.ocupado:

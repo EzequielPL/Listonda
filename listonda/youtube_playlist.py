@@ -16,8 +16,13 @@ from .youtube import normalizar, titulo_pide_version, url_youtube
 
 _HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"}
 # PL… playlists, OL… álbumes de YouTube Music, UU/FL… listas de un canal. Quedan fuera las
-# mezclas (RD…, no tienen fin) y las privadas (WL «Ver más tarde», LL/LM «Me gusta»)
+# privadas (WL «Ver más tarde», LL/LM «Me gusta»)
 _RE_ID = re.compile(r"(?:PL|OLAK5uy_|UU|FL)[\w-]{10,}")
+# RD… mezclas («Mix»): una radio que YouTube genera a partir de un vídeo. No tienen fin (se
+# importan las primeras) y solo se abren junto al vídeo, no como playlist?list=…
+_RE_MEZCLA = re.compile(r"RD[\w-]{2,}")
+_RE_VIDEO = re.compile(r"[\w-]{11}")
+MAX_MEZCLA = 50
 _NO_DISPONIBLES = {"[private video]", "[deleted video]", "[unavailable video]"}
 
 _RUIDO = re.compile(
@@ -29,12 +34,15 @@ _CANAL = re.compile(r"\s+-\s+Topic$|\s*VEVO$|\s+(?:Official|Oficial)$", re.I)
 
 @dataclass(frozen=True)
 class YouTubeSource:
-    kind: str   # "playlist" | "album"
+    kind: str   # "playlist" | "album" | "mezcla"
     id: str
+    video: str = ""   # vídeo del que parte la mezcla
     provider = "YouTube"
 
     @property
     def url(self) -> str:
+        if self.kind == "mezcla":
+            return f"https://www.youtube.com/watch?v={self.video}&list={self.id}"
         return f"https://www.youtube.com/playlist?list={self.id}"
 
 
@@ -46,7 +54,11 @@ def parse_youtube(text: str) -> YouTubeSource | None:
         return None
     if url.scheme not in ("http", "https") or url.netloc.lower() not in _HOSTS:
         return None
-    ident = (parse_qs(url.query).get("list") or [""])[0]
+    consulta = parse_qs(url.query)
+    ident = (consulta.get("list") or [""])[0]
+    if _RE_MEZCLA.fullmatch(ident):
+        video = url.path.strip("/") if url.netloc.lower() == "youtu.be" else (consulta.get("v") or [""])[0]
+        return YouTubeSource("mezcla", ident, video) if _RE_VIDEO.fullmatch(video) else None
     if not _RE_ID.fullmatch(ident):
         return None
     return YouTubeSource("album" if ident.startswith("OLAK5uy_") else "playlist", ident)
@@ -110,9 +122,18 @@ def fetch_youtube(source: YouTubeSource, cfg, on_track=None, on_log=None, on_nam
         if nombre and on_name:
             on_name(nombre)
         tracks, omitidas = [], 0
+        mezcla, vistos, repetidas = source.kind == "mezcla", set(), 0
         for entrada in info.get("entries") or []:
             if cancel.is_set():
                 return []
+            if mezcla:
+                # YouTube repite canciones y puede no parar nunca
+                if len(tracks) >= MAX_MEZCLA or repetidas >= MAX_MEZCLA:
+                    break
+                if (entrada or {}).get("id") in vistos:
+                    repetidas += 1
+                    continue
+                vistos.add((entrada or {}).get("id"))
             titulo = ((entrada or {}).get("title") or "").strip()
             if not (entrada or {}).get("id") or not titulo or titulo.lower() in _NO_DISPONIBLES:
                 omitidas += 1
@@ -138,6 +159,13 @@ def fetch_youtube(source: YouTubeSource, cfg, on_track=None, on_log=None, on_nam
 
     if omitidas:
         log(f"{omitidas} vídeos privados o eliminados no se importaron.")
+    if mezcla:
+        # Cambia cada vez que se abre: nunca sirve para saber qué canciones se han quitado
+        if cfg.exigir_total:
+            raise SourceError("Las mezclas de YouTube cambian cada vez. Repite sin mover canciones a «Quitadas».")
+        log(f"Es una mezcla de YouTube: se importan las primeras {len(tracks)} canciones. Si la vuelves a "
+            "convertir, pueden ser otras.")
+        return tracks
     total = info.get("playlist_count")
     if omitidas or total != len(tracks):
         # Una canción que falta aquí puede seguir en la lista: no se debe mover su archivo

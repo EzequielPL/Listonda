@@ -6,7 +6,7 @@ carpeta indicada, en .mp3 o .m4a. ffmpeg viene incluido con imageio-ffmpeg
 (se usa el del sistema si existe); sin ninguno se guarda en el formato original
 (.m4a/.webm).
 
-Sincronización: cada carpeta lleva un manifiesto oculto (.spotyurl.json, ver
+Sincronización: cada carpeta lleva un manifiesto oculto (.listonda.json, ver
 manifiesto.py) que asocia cada canción (id de Spotify) con su archivo. Al
 volver a descargar la misma lista solo se descargan las nuevas; las que han
 cambiado de posición se renombran a su número nuevo; las que ya no están se
@@ -28,6 +28,7 @@ artista(s), álbum, artista del álbum, número de pista y carátula.
 
 
 import json
+import queue
 import re
 import shutil
 import subprocess
@@ -35,6 +36,7 @@ import tempfile
 import threading
 import time
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -54,6 +56,7 @@ ESPERAS_REINTENTO = (5, 15, 45)   # 429 / «not a bot»: YouTube pide bajar el r
 ESPERAS_403 = (2, 4, 6)           # 403 suelto: suele bastar con pedir otra vez el enlace del audio
 ARTISTA_VARIOS = "Varios artistas"
 TIMEOUT_RED = 10
+MAX_SIMULTANEAS = 5   # con más, YouTube suele empezar a rechazar descargas (403 / 429)
 INTERVALO_PROGRESO = 0.25   # s entre avisos de porcentaje por canción (~4/s)
 
 # Estados que recibe on_track(indice, estado, pct)
@@ -90,12 +93,13 @@ class DownloadResult:
 # ── Tiempo restante ─────────────────────────────────────────────────────────
 
 def calcular_eta(duraciones: list[float], total: int, hechas: int,
-                 en_curso: float | None = None) -> float | None:
+                 en_curso: float | None = None, simultaneas: int = 1) -> float | None:
     """
     Segundos que faltan para terminar la descarga: media de lo que tardaron las
     canciones ya descargadas (`duraciones`, en s) × las que faltan (total - hechas),
     menos lo que lleva la canción en curso (`en_curso` s, como mucho una media).
-    None si aún no hay ninguna medida. Nunca negativo.
+    Con varias a la vez se reparte entre ellas. None si aún no hay ninguna medida.
+    Nunca negativo.
     """
     if not duraciones:
         return None
@@ -103,7 +107,7 @@ def calcular_eta(duraciones: list[float], total: int, hechas: int,
     restante = media * (total - hechas)
     if en_curso is not None:
         restante -= min(media, en_curso)
-    return max(0.0, restante)
+    return max(0.0, restante) / max(1, min(simultaneas, total - hechas))
 
 
 def texto_restante(segundos: float) -> str:
@@ -454,7 +458,7 @@ def _renombrar(folder: Path, cambios: list[tuple[str, str]], existentes: dict[st
     temporales = []
     for n, (de, a) in enumerate(cambios):
         exts = sorted(existentes.get(de, ()))
-        tmp = f".spotyurl-renombrando-{n}"
+        tmp = f".listonda-renombrando-{n}"
         if _mover(folder, folder, de, tmp, exts):
             existentes.pop(de, None)
             temporales.append((de, a, exts, tmp))
@@ -545,14 +549,16 @@ def download_tracks(
     origen: str = "",       # enlace de Spotify de la lista (se guarda en el manifiesto)
     mover_quitadas: bool = False,   # mover a «Quitadas/» las que ya no están en la lista
     lista_m3u: bool = True,         # escribir <nombre>.m3u8 con los archivos de la carpeta
+    simultaneas: int = 1,           # canciones que se descargan a la vez (hasta MAX_SIMULTANEAS)
 ) -> DownloadResult:
     """
     Descarga y etiqueta el audio de las canciones con enlace. No relanza al
     cancelar. on_track recibe el índice de la canción en `tracks`, uno de
     ESTADOS_AUDIO y el porcentaje (solo significativo en "descargando"). Al
-    cancelar, la canción en curso vuelve a "cola".
+    cancelar, las canciones en curso vuelven a "cola". Todos los avisos llegan
+    desde el hilo que llama, también con varias descargas simultáneas.
 
-    Sincronización: el manifiesto de la carpeta (.spotyurl.json) dice qué
+    Sincronización: el manifiesto de la carpeta (.listonda.json) dice qué
     archivo es cada canción. Las ya descargadas no se vuelven a descargar
     aunque cambie su posición: se renombran al número nuevo (result.renamed).
     Las del manifiesto que ya no están en `tracks` van a result.removed (y, con
@@ -661,27 +667,94 @@ def download_tracks(
         canciones[claves[i]] = _entrada(tracks[i], archivo, canciones.get(claves[i]))
     guardar()
 
-    portadas = _Portadas(ffmpeg, log)
-    actual = {"indice": 0, "ultimo": 0.0}   # canción en curso y último aviso de %
+    # Los hilos solo descargan y etiquetan; lo que pasa lo cuentan por esta cola. El manifiesto, el
+    # resultado y los avisos los lleva siempre este hilo, así que no hace falta ningún bloqueo.
+    eventos: queue.SimpleQueue = queue.SimpleQueue()
+    parar = threading.Event()   # este hilo ha fallado: que no sigan descargando los demás
+    portadas = _Portadas(ffmpeg, lambda msg: eventos.put(("log", msg)))
 
-    def hook(d: dict) -> None:
-        if cancel and cancel.is_set():
-            raise DescargaCancelada()
-        estado = d.get("status")
-        if estado == "downloading":
-            ahora = time.monotonic()
-            tam = d.get("total_bytes") or d.get("total_bytes_estimate")
-            if tam and ahora - actual["ultimo"] >= INTERVALO_PROGRESO:
-                actual["ultimo"] = ahora
-                pct = 100.0 * (d.get("downloaded_bytes") or 0) / tam
-                aviso(actual["indice"], ESTADO_DESCARGANDO, min(100.0, pct))
-        elif estado == "finished" and ffmpeg:
-            aviso(actual["indice"], ESTADO_CONVIRTIENDO, 100.0)
+    def cancelada() -> bool:
+        return parar.is_set() or bool(cancel and cancel.is_set())
 
+    def tarea(pos: int, track: Track, stem: str) -> None:
+        indice = pos - 1
+        ultimo = time.monotonic()
+
+        def hook(d: dict) -> None:
+            nonlocal ultimo
+            if cancelada():
+                raise DescargaCancelada()
+            estado = d.get("status")
+            if estado == "downloading":
+                ahora = time.monotonic()
+                tam = d.get("total_bytes") or d.get("total_bytes_estimate")
+                if tam and ahora - ultimo >= INTERVALO_PROGRESO:
+                    ultimo = ahora
+                    pct = 100.0 * (d.get("downloaded_bytes") or 0) / tam
+                    eventos.put(("aviso", indice, ESTADO_DESCARGANDO, min(100.0, pct)))
+            elif estado == "finished" and ffmpeg:
+                eventos.put(("aviso", indice, ESTADO_CONVIRTIENDO, 100.0))
+
+        ext, error = f".{formato}", None
+        try:
+            info = _descargar_una(track.youtube_url, _opciones(folder, stem, ffmpeg, formato, hook), cancel)
+            eventos.put(("aviso", indice, ESTADO_ETIQUETANDO, 100.0))
+            _etiquetar_seguro(info, folder, stem, formato, track, album, pos, len(tracks), portadas,
+                              lambda msg: eventos.put(("log", msg)))
+            ruta = _archivo_final(info, folder, stem, formato)
+            ext = ruta.suffix.lower() if ruta else ext
+        except BaseException as e:   # siempre hay que avisar del final, o se esperaría para siempre
+            error = e
+        eventos.put(("fin", pos, track, stem, ext, error))
+
+    hechas = 0
+
+    def hecha() -> None:
+        nonlocal hechas
+        hechas += 1
+        if on_progress:
+            on_progress(hechas, total)
+
+    def atender() -> bool:
+        """Espera un evento y lo aplica. True si ha terminado una canción."""
+        tipo, *datos = eventos.get()
+        if tipo == "log":
+            log(*datos)
+            return False
+        if tipo == "aviso":
+            aviso(*datos)
+            return False
+        pos, track, stem, ext, error = datos
+        indice = pos - 1
+        if error is not None:
+            if isinstance(error, DescargaCancelada) or cancelada():
+                aviso(indice, ESTADO_COLA, 0.0)
+                return True
+            motivo = _mensaje_corto(error)
+            result.failed.append((track, motivo))
+            aviso(indice, ESTADO_ERROR, 0.0)
+            log(f"[{hechas + 1}/{total}] Error: {track.label} — {motivo}")
+        else:
+            existentes.setdefault(stem, set()).add(ext)
+            actuales[indice] = stem
+            # Se registra al momento: una cancelación no pierde lo ya descargado.
+            # El enlace guardado es el del archivo que hay ahora en la carpeta.
+            canciones[claves[indice]] = _entrada(track, stem + ext)
+            guardar()
+            result.ok.append(track)
+            aviso(indice, ESTADO_OK, 100.0)
+            log(f"[{hechas + 1}/{total}] Descargada: {stem}")
+        hecha()
+        return True
+
+    simultaneas = max(1, min(MAX_SIMULTANEAS, simultaneas))
+    en_curso = 0
+    hilos = ThreadPoolExecutor(simultaneas, thread_name_prefix="descarga")
     try:
-        for hechas, (pos, track) in enumerate(pendientes, 1):
-            if cancel and cancel.is_set():
-                log("Descarga cancelada.")
+        for pos, track in pendientes:
+            while en_curso >= simultaneas:
+                en_curso -= atender()
+            if cancelada():
                 break
             indice = pos - 1
             stem = actuales.get(indice) or deseados[indice]
@@ -690,39 +763,21 @@ def download_tracks(
             if (f".{formato}" in ya) if ffmpeg else ya:
                 result.skipped.append(track)
                 aviso(indice, ESTADO_EXISTE, 100.0)
-                log(f"[{hechas}/{total}] Ya existe: {stem}")
-            else:
-                actual["indice"], actual["ultimo"] = indice, time.monotonic()
-                aviso(indice, ESTADO_DESCARGANDO, 0.0)
-                try:
-                    info = _descargar_una(track.youtube_url, _opciones(folder, stem, ffmpeg, formato, hook), cancel)
-                except Exception as e:
-                    if isinstance(e, DescargaCancelada) or (cancel and cancel.is_set()):
-                        aviso(indice, ESTADO_COLA, 0.0)
-                        log("Descarga cancelada.")
-                        break
-                    motivo = _mensaje_corto(e)
-                    result.failed.append((track, motivo))
-                    aviso(indice, ESTADO_ERROR, 0.0)
-                    log(f"[{hechas}/{total}] Error: {track.label} — {motivo}")
-                else:
-                    aviso(indice, ESTADO_ETIQUETANDO, 100.0)
-                    _etiquetar_seguro(info, folder, stem, formato, track, album, pos, len(tracks),
-                                      portadas, log)
-                    ruta = _archivo_final(info, folder, stem, formato)
-                    ext = ruta.suffix.lower() if ruta else f".{formato}"
-                    existentes.setdefault(stem, set()).add(ext)
-                    actuales[indice] = stem
-                    # Se registra al momento: una cancelación no pierde lo ya descargado.
-                    # El enlace guardado es el del archivo que hay ahora en la carpeta.
-                    canciones[claves[indice]] = _entrada(track, stem + ext)
-                    guardar()
-                    result.ok.append(track)
-                    aviso(indice, ESTADO_OK, 100.0)
-                    log(f"[{hechas}/{total}] Descargada: {stem}")
-            if on_progress:
-                on_progress(hechas, total)
+                log(f"[{hechas + 1}/{total}] Ya existe: {stem}")
+                hecha()
+                continue
+            aviso(indice, ESTADO_DESCARGANDO, 0.0)
+            hilos.submit(tarea, pos, track, stem)
+            en_curso += 1
+        while en_curso:
+            en_curso -= atender()
+        if cancelada() and hechas < total:
+            log("Descarga cancelada.")
+    except BaseException:
+        parar.set()
+        raise
     finally:
+        hilos.shutdown(wait=True)
         # 4. Manifiesto y lista local con lo que haya en la carpeta (también si se canceló)
         for i, stem in actuales.items():
             if stem in existentes and claves[i] in canciones:

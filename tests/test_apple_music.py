@@ -6,11 +6,11 @@ import threading
 
 import pytest
 
-from spotyurl import apple_music, cli
-from spotyurl.export import from_csv, to_csv
-from spotyurl.manifiesto import claves_unicas
-from spotyurl.models import SourceError, Status
-from spotyurl.sources import fetch_tracks, parse_source
+from listonda import apple_music, cli
+from listonda.export import from_csv, to_csv
+from listonda.manifiesto import claves_unicas
+from listonda.models import SourceError, Status
+from listonda.sources import fetch_tracks, parse_source
 
 ALBUM = "https://music.apple.com/do/album/prueba/123"
 PLAYLIST = "https://music.apple.com/es/playlist/mi-lista/pl.u-ABC123"

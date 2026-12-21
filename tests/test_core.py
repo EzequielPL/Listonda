@@ -1,9 +1,9 @@
 """Tests sin red del núcleo de spotify: parseo de entradas, puntuación y exportación."""
 
-from spotyurl.export import to_csv, to_m3u, to_txt
-from spotyurl.models import Status, Track, fmt_duration, parse_duration
-from spotyurl.spotify import parse_source, parse_text_list
-from spotyurl.youtube import UMBRAL_OK, Candidate, puntuar
+from listonda.export import to_csv, to_m3u, to_txt
+from listonda.models import Status, Track, fmt_duration, parse_duration
+from listonda.spotify import parse_source, parse_text_list
+from listonda.youtube import UMBRAL_OK, Candidate, puntuar
 
 
 # ── parse_source ─────────────────────────────────────────────────────────────

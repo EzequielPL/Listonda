@@ -11,10 +11,10 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QSettings  # noqa: E402
 
-from spotyurl import download, youtube  # noqa: E402
-from spotyurl.gui import Ajustes, MainWindow, workers  # noqa: E402
-from spotyurl.models import Status, Track  # noqa: E402
-from spotyurl.spotify import SpotifyError  # noqa: E402
+from listonda import download, youtube  # noqa: E402
+from listonda.gui import Ajustes, MainWindow, workers  # noqa: E402
+from listonda.models import Status, Track  # noqa: E402
+from listonda.spotify import SpotifyError  # noqa: E402
 
 ORIGEN = "https://open.spotify.com/playlist/abc"
 

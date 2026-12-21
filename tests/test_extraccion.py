@@ -7,7 +7,7 @@ from unittest.mock import Mock
 import pytest
 from playwright import sync_api
 
-from spotyurl import spotify
+from listonda import spotify
 
 
 def simular(monkeypatch, recorridos, total, fondo=True):

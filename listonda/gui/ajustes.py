@@ -23,10 +23,12 @@ DEFAULTS = {
     # Música del sistema (Windows y macOS); Qt respeta la carpeta si está redirigida (OneDrive)
     "audio_dir": QStandardPaths.writableLocation(QStandardPaths.MusicLocation) or str(music_dir()),
     "audio_format": "mp3",   # clave de download.FORMATOS_AUDIO; se recuerda la última elegida
+    "auto_download": False,  # descargar el audio al terminar de convertir, sin preguntar
+    "simultaneas": 3,        # canciones que se descargan a la vez (1 a download.MAX_SIMULTANEAS)
     "theme": "dark",
+    "text_size": 100,        # tamaño de los textos en % (tema.TAMANOS)
     # Estado de la ventana
     "input_mode": 0,      # 0 = enlace de Spotify, 1 = lista de texto
-    "log_open": False,
     "header_cols": 0,     # columnas de la tabla al guardar ui/header (si cambian, no se restaura)
 }
 
@@ -42,10 +44,31 @@ def _es_carpeta_proyecto(value) -> bool:
         return False
 
 
+def traer_ajustes(nuevos: QSettings, antiguos: QSettings) -> None:
+    """La primera vez, copia los ajustes y recientes de cuando la app se llamaba «Spotify to You-rl»."""
+    antiguos.setFallbacksEnabled(False)   # solo los de la app, no los generales del sistema (macOS)
+    nuevos.setFallbacksEnabled(False)
+    if nuevos.allKeys():
+        return
+    for clave in antiguos.allKeys():
+        nuevos.setValue(clave, antiguos.value(clave))
+
+
+def almacen(organizacion: str, aplicacion: str) -> QSettings:
+    """
+    Almacén del usuario en el formato por defecto (registro de Windows, plist).
+    QSettings(org, app) ignora setDefaultFormat(): pasar el formato permite que las pruebas lo aíslen.
+    """
+    return QSettings(QSettings.defaultFormat(), QSettings.UserScope, organizacion, aplicacion)
+
+
 class Ajustes:
     def __init__(self, settings: QSettings | None = None):
         # `settings` permite usar otro almacén (p. ej. un .ini en los tests)
-        self._s = settings if settings is not None else QSettings("spotyurl", "Spotify to You-rl")
+        if settings is None:
+            settings = almacen("Listonda", "Listonda")
+            traer_ajustes(settings, almacen("spotyurl", "Spotify to You-rl"))
+        self._s = settings
 
     def __getitem__(self, key):
         default = DEFAULTS[key]

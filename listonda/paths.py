@@ -2,13 +2,16 @@
 
 import os
 import re
+import shutil
 import sys
 from pathlib import Path
 
-# Raíz del repositorio (la carpeta que contiene el paquete spotyurl)
+# Raíz del repositorio (la carpeta que contiene el paquete listonda)
 CARPETA_PROYECTO = Path(__file__).resolve().parent.parent
 # Carpeta por defecto de los .txt/.csv/.m3u
 CARPETA_ENLACES = CARPETA_PROYECTO / "enlaces"
+# Carpeta de datos y paquete cuando la app se llamaba «Spotify to You-rl»
+NOMBRE_ANTIGUO = "spotyurl"
 
 
 _RE_SEPARADORES = re.compile(r"[/\\]")
@@ -43,9 +46,9 @@ def music_dir() -> Path:
 def app_data_dir() -> Path:
     """
     Carpeta de datos de la app:
-      Windows  %APPDATA%\\spotyurl
-      macOS    ~/Library/Application Support/spotyurl
-      Linux    $XDG_CONFIG_HOME/spotyurl (o ~/.config/spotyurl)
+      Windows  %APPDATA%\\listonda
+      macOS    ~/Library/Application Support/listonda
+      Linux    $XDG_CONFIG_HOME/listonda (o ~/.config/listonda)
     """
     if sys.platform == "win32" and os.environ.get("APPDATA"):
         base = Path(os.environ["APPDATA"])
@@ -53,9 +56,27 @@ def app_data_dir() -> Path:
         base = Path.home() / "Library" / "Application Support"
     else:
         base = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
-    path = base / "spotyurl"
+    path = base / "listonda"
+    if not path.exists():
+        _copiar_datos_antiguos(base / NOMBRE_ANTIGUO, path)
     path.mkdir(parents=True, exist_ok=True)
     return path
+
+
+def _copiar_datos_antiguos(vieja: Path, nueva: Path) -> None:
+    """
+    La primera vez, copia la caché y las elecciones manuales de cuando la app se
+    llamaba «Spotify to You-rl». Copia (no mueve): la versión anterior sigue
+    funcionando. Se hace en una carpeta temporal para no dejar una copia a medias.
+    """
+    if not vieja.is_dir():
+        return
+    tmp = nueva.with_name(f"{nueva.name}.{os.getpid()}.tmp")
+    try:
+        shutil.copytree(vieja, tmp)
+        tmp.rename(nueva)
+    except OSError:   # sin permisos, u otro proceso acaba de crearla
+        shutil.rmtree(tmp, ignore_errors=True)
 
 
 def cache_path() -> Path:
