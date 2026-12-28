@@ -1482,3 +1482,80 @@ def test_ajuste_de_tamano(ajustes, app):
     d.tamano.setCurrentIndex(d.tamano.count() - 1)
     d.accept()
     assert ajustes["text_size"] == 115
+
+
+def test_busqueda_sin_coincidencias_y_restaurar(ventana):
+    w = ventana
+    w._nueva_lista([Track("Uno", status=Status.OK), Track("Dos", status=Status.FAILED)])
+    w.filtro_texto.setText("Uno")
+    assert w.btn_filtro.text() == "1 de 2"
+    w.filtro_estado.setCurrentIndex(3)
+    assert w.stack_tabla.currentWidget() is w.sin_resultados
+    assert w.btn_filtro.text() == "0 de 2"
+    w.btn_filtro.click()
+    assert w.stack_tabla.currentWidget() is w.tabla and w.proxy.rowCount() == 2
+    assert w.btn_filtro.isHidden()
+    w.filtro_texto.setText("Uno")
+    w._nueva_lista([Track("Tres")])
+    assert not w.filtro_texto.text() and w.proxy.rowCount() == 1
+
+
+def test_abrir_txt_desde_inicio(ventana, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QFileDialog
+
+    ruta = tmp_path / "temas.TXT"
+    ruta.write_text("Rosalía - Despechá", encoding="utf-8-sig")
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a: (str(ruta), ""))
+    ventana.vacio.btn_importar.click()
+    assert ventana.modo == 1 and ventana.texto.toPlainText() == "Rosalía - Despechá"
+    assert ventana.btn_convertir.isEnabled()
+
+
+def test_origen_de_listas_recientes(ventana, ajustes):
+    ajustes.agregar_reciente(ENLACE, "Favoritas")
+    ajustes.agregar_reciente("https://music.apple.com/do/album/prueba/123", "Favoritas")
+    ventana._refrescar()
+    assert [f.origen.text() for f in ventana.vacio.filas] == ["Apple Music", "Spotify"]
+
+
+def test_accion_de_entrada_segun_contenido(ventana):
+    w = ventana
+    assert w.btn_pegar.isVisibleTo(w) and w.btn_convertir.isHidden()
+    w.url.setText("enlace incorrecto")
+    assert w.btn_pegar.isHidden() and not w.btn_convertir.isEnabled()
+    assert w.lbl_ayuda.property("invalido")
+    w.url.setText(ENLACE)
+    assert w.btn_convertir.isVisibleTo(w) and w.btn_convertir.isEnabled()
+    assert not w.lbl_ayuda.property("invalido")
+    w.seg_texto.click()
+    assert w.btn_pegar.isHidden() and not w.btn_convertir.isEnabled()
+
+
+def test_plegar_entrada_conserva_lista_y_filtros(ventana, monkeypatch):
+    w = ventana
+    w.url.setText(ENLACE)
+    nombre = "Lista muy larga " * 20
+    w._nueva_lista([Track("Uno"), Track("Dos")], nombre, ENLACE)
+    assert w.tarjeta_entrada.isHidden() and w.btn_entrada.isVisibleTo(w)
+    assert w.titulo_lista.texto_completo() == nombre
+    w.filtro_texto.setText("Uno")
+    convertir = []
+    monkeypatch.setattr(w, "_convertir", lambda: convertir.append(True))
+    w._atajo_convertir()
+    assert not convertir
+    w._foco_enlace()
+    assert w.tarjeta_entrada.isVisibleTo(w) and w.url.selectedText() == ENLACE
+    w.btn_entrada.click()
+    assert w.tarjeta_entrada.isHidden() and w.proxy.rowCount() == 1
+    assert len(w.model.tracks) == 2
+    w._nueva_lista()
+    assert w.tarjeta_entrada.isVisibleTo(w) and w.btn_entrada.isHidden()
+
+
+def test_txt_reabre_la_entrada(ventana, tmp_path):
+    ventana._nueva_lista([Track("Anterior")])
+    ruta = tmp_path / "lista.txt"
+    ruta.write_text("Artista - Canción", encoding="utf-8")
+    ventana._abrir_txt(ruta)
+    assert ventana.texto.isVisibleTo(ventana) and ventana.btn_convertir.isEnabled()
+    assert ventana.model.tracks[0].title == "Anterior"

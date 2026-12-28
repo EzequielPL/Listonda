@@ -5,12 +5,44 @@ from pathlib import Path
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
+from ..sources import parse_source
 from .iconos import poner_icono
 from .onda import OndaVacia
 from .tema import px
 
 MAX_FILAS, ALTO_FILA = 5, 44
 ALTO_FIJO = 190   # título, ayuda, botón y encabezado: lo que queda es para las filas
+
+
+class EtiquetaElidida(QLabel):
+    """QLabel de una línea que recorta el texto con «…» al ancho disponible (completo en el tooltip)."""
+
+    cambiada = Signal()
+
+    def __init__(self, texto: str = "", **kwargs):
+        super().__init__(textFormat=Qt.PlainText, **kwargs)
+        # Ignored: el ancho lo decide el layout, no la longitud del texto
+        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self.setMinimumWidth(60)
+        self._completo = ""
+        self.setText(texto)
+
+    def setText(self, texto: str):
+        self._completo = texto
+        self.setToolTip(texto)
+        self._elidir()
+        self.cambiada.emit()
+
+    def texto_completo(self) -> str:
+        return self._completo
+
+    def _elidir(self):
+        ancho = self.contentsRect().width()
+        super().setText(self.fontMetrics().elidedText(self._completo, Qt.ElideRight, ancho))
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._elidir()
 
 
 class FilaReciente(QFrame):
@@ -20,18 +52,22 @@ class FilaReciente(QFrame):
         super().__init__(objectName="reciente")
         self.setFixedHeight(px(ALTO_FILA))
         nombre = r["nombre"] or r["url"]
-        titulo = QLabel(objectName="nombreReciente", textFormat=Qt.PlainText)
-        titulo.setText(nombre)
+        titulo = EtiquetaElidida(nombre, objectName="nombreReciente")
+        titulo.setAccessibleName(nombre)
         titulo.setToolTip(f"{nombre}\n{r['url']}")
-        # Ignored: un nombre largo se recorta en vez de ensanchar la ventana
-        titulo.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         h = QHBoxLayout(self)
         h.setContentsMargins(12, 0, 4, 0)
         h.setSpacing(4)
+        fuente = parse_source(r["url"])
+        self.origen = QLabel(fuente.provider if fuente else "Lista", objectName="origenReciente",
+                             alignment=Qt.AlignCenter)
+        h.addWidget(self.origen, 0, Qt.AlignVCenter)
+        h.addSpacing(8)
         h.addWidget(titulo, 1)
+        h.addSpacing(10)
         h.addWidget(QLabel(fecha, objectName="muted"))
         h.addSpacing(8)
-        b = self.btn_actualizar = QPushButton("Actualizar descarga", objectName="ghost")
+        b = self.btn_actualizar = QPushButton("Actualizar", objectName="ghost")
         poner_icono(b, "actualizar", "muted")
         # Sin carpeta descargada se oculta, pero guarda su hueco: así las fechas quedan en columna
         hueco = b.sizePolicy()
@@ -44,7 +80,8 @@ class FilaReciente(QFrame):
             b.clicked.connect(lambda: actualizar(Path(r["carpeta"])))
         else:
             b.hide()
-        self.btn_convertir = QPushButton("Convertir de nuevo", objectName="ghost")
+        self.btn_convertir = QPushButton("Convertir", objectName="ghost")
+        poner_icono(self.btn_convertir, "flecha", "accent")
         self.btn_convertir.setAccessibleName(f"Convertir de nuevo {nombre}")
         self.btn_convertir.clicked.connect(lambda: convertir(r))
         h.addWidget(self.btn_convertir)
@@ -53,7 +90,7 @@ class FilaReciente(QFrame):
 
 
 class PanelVacio(QFrame):
-    abrir_csv = Signal()
+    abrir_lista = Signal()
 
     def __init__(self, convertir, actualizar, parent=None):
         super().__init__(parent, objectName="emptyPanel")
@@ -64,9 +101,9 @@ class PanelVacio(QFrame):
         self.onda = OndaVacia()
         self.titulo = QLabel(objectName="emptyTitle", alignment=Qt.AlignCenter)
         self.guia = QLabel(objectName="empty", alignment=Qt.AlignCenter)
-        self.btn_importar = QPushButton("Abrir archivo CSV")
+        self.btn_importar = QPushButton("Abrir TXT o CSV…")
         poner_icono(self.btn_importar, "archivo")
-        self.btn_importar.clicked.connect(self.abrir_csv)
+        self.btn_importar.clicked.connect(self.abrir_lista)
 
         self.zona_recientes = QWidget()
         z = QVBoxLayout(self.zona_recientes)
@@ -98,7 +135,7 @@ class PanelVacio(QFrame):
 
     def ajustar_tamano(self):
         """Al cambiar el tamaño de los textos."""
-        self.zona_recientes.setMaximumWidth(px(760))
+        self.zona_recientes.setMaximumWidth(px(880))
         for f in self.filas:
             f.setFixedHeight(px(ALTO_FILA))
         self._ajustar()

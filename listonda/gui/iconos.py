@@ -8,6 +8,8 @@ from .tema import paleta, px
 
 # Trazos en una retícula de 20 × 20
 TRAZOS = {
+    "flecha": '<path d="M3 10h14m-6-6 6 6-6 6"/>',
+    "nueva": '<path d="M3 10h14M10 3v14"/>',
     "actualizar": '<path d="M16 7.5A6.5 6.5 0 0 0 4.6 6.2M4 12.5a6.5 6.5 0 0 0 11.4 1.3"/>'
                   '<path d="M4.2 3v3.6h3.6M15.8 17v-3.6h-3.6"/>',
     "ajustes": '<path d="M3 6h7M14 6h3M3 14h3M10 14h7"/><circle cx="12" cy="6" r="2"/><circle cx="8" cy="14" r="2"/>',

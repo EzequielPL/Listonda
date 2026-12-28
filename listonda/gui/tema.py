@@ -55,20 +55,26 @@ QFrame#card[drop="true"], QFrame#emptyPanel[drop="true"] { background: $sel; bor
 QFrame#aviso { background: $alt; border: 1px solid $st_doubtful; border-radius: 8px; }   /* yt-dlp antiguo */
 QLabel#title { font-family: $font_titulo; font-size: 20px; font-weight: 700; }
 QLabel#muted { color: $muted; }
+QLabel#muted[invalido="true"] { color: $danger; font-weight: 600; }
+QLabel#separador { color: $handle; font-size: 20px; padding: 0 8px; }
 QLabel#fase { font-size: 14px; font-weight: 600; }
 QLabel#heading { font-family: $font_titulo; font-size: 16px; font-weight: 600; }
 QLabel#emptyTitle { font-family: $font_titulo; font-size: 20px; font-weight: 600; }
 QLabel#empty { color: $muted; font-size: 14px; }
 QLabel#seccion { color: $muted; font-weight: 600; }
 QLabel#nombreReciente { font-weight: 600; }
+QLabel#origenReciente {
+    color: $muted; background: $btn; font-size: 12px; font-weight: 600;
+    min-width: 84px; padding: 3px 5px; border-radius: 6px;
+}
 QFrame#reciente { border: none; border-top: 1px solid $border; }
+QFrame#reciente:hover { background: $alt; }
 
 QLineEdit, QPlainTextEdit, QComboBox, QSpinBox, QDoubleSpinBox {
     background: $input; border: 1px solid $border; border-radius: 8px; padding: 7px 10px;
     selection-background-color: $accent; selection-color: $on_accent; placeholder-text-color: $muted;
 }
 QLineEdit#sourceUrl { padding: 0 14px; font-size: 15px; }
-QPushButton#paste { padding: 0 14px; font-size: 14px; }
 QLineEdit:focus, QPlainTextEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus { border-color: $accent; }
 QLineEdit:disabled, QPlainTextEdit:disabled, QComboBox:disabled, QAbstractSpinBox:disabled { color: $muted; }
 QAbstractSpinBox QLineEdit { background: transparent; border: none; padding: 0; }
@@ -98,10 +104,7 @@ QPushButton#primary { background: $accent; color: $on_accent; font-weight: 600; 
 QPushButton#primary[grande="true"] { font-size: 15px; padding: 0 26px; }
 QPushButton#primary:hover { background: $accent_hover; }
 QPushButton#primary:pressed { background: $accent; }
-/* Con una lista en la tabla, la acción principal pasa a ser «Descargar audio» */
-QPushButton#primary[discreto="true"] { background: $btn; color: $text; }
-QPushButton#primary[discreto="true"]:hover { background: $btn_hover; }
-QPushButton#primary:disabled, QPushButton#primary[discreto="true"]:disabled { background: $btn; color: $muted; }
+QPushButton#primary:disabled { background: $btn; color: $muted; }
 QPushButton#ghost, QToolButton#ghost { background: transparent; }
 QPushButton#cancelar { background: transparent; color: $danger; padding: 4px 11px; }
 QPushButton#ghost:hover, QToolButton#ghost:hover, QPushButton#ghost:checked, QPushButton#cancelar:hover {
@@ -112,6 +115,8 @@ QPushButton#ghost:hover, QToolButton#ghost:hover, QPushButton#ghost:checked, QPu
 QPushButton#chip { background: transparent; padding: 4px 8px; }
 QPushButton#chip:hover { background: $btn_hover; }
 QPushButton#chip:checked { background: $sel; border-color: $sel; }
+QPushButton#filtroActivo { background: $sel; color: $text; padding: 5px 9px; }
+QPushButton#filtroActivo:hover { border-color: $accent; }
 QPushButton#segment { background: transparent; color: $muted; padding: 5px 11px; font-weight: 600; }
 QPushButton#segment:hover { background: $btn_hover; }
 QPushButton#segment:checked { background: $btn; color: $text; }
@@ -124,6 +129,7 @@ QTableView {
     gridline-color: transparent; selection-background-color: $sel; selection-color: $text; outline: 0;
 }
 QTableView::item { padding: 4px 8px; border: none; }
+QTableView[drop="true"] { border: 2px dashed $accent; }
 QHeaderView { background: transparent; }
 QHeaderView::section {
     background: $card; color: $muted; border: none; border-bottom: 1px solid $border;

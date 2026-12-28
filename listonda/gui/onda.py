@@ -3,7 +3,7 @@
 import math
 
 from PySide6.QtCore import QEvent, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QPainter, QPen
+from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPen
 from PySide6.QtWidgets import QSizePolicy, QToolTip, QWidget
 
 from ..download import ESTADO_COLA, ESTADO_ERROR, ESTADO_EXISTE, ESTADO_OK
@@ -165,8 +165,14 @@ class OndaVacia(QWidget):
         for y in (-20, 0, 20):
             p.drawRoundedRect(QRectF(x, medio + y * e - ancho / 2, lista, ancho), ancho / 2, ancho / 2)
         x += lista + 8 * e
+        tinta = QLinearGradient(x, 0, x + paso * self.BARRAS, 0)
+        tinta.setColorAt(0, fuerte)
+        tinta.setColorAt(0.18, fuerte)
+        tinta.setColorAt(0.76, tenue)
+        tenue.setAlphaF(0.48)
+        tinta.setColorAt(1, tenue)
+        p.setBrush(tinta)
         for b in range(self.BARRAS):
             # La onda nace fuerte junto a la lista y se apaga hacia la derecha
             h = (0.1 + 0.9 * abs(math.sin(b * 0.62 + 0.7)) * (1 - b / self.BARRAS) ** 0.7) * alto
-            p.setBrush(fuerte if b < 5 else tenue)
             p.drawRoundedRect(QRectF(x + b * paso, medio - h / 2, ancho, h), ancho / 2, ancho / 2)

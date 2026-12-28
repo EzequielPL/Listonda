@@ -139,6 +139,8 @@ O con doble clic (usan el entorno virtual `.venv/`; si no existe, te piden ejecu
 
 En Mac, los atajos usan **Cmd** (Cmd+C copia los enlaces seleccionados, Cmd+E elige otra versión, Cmd+, abre los Ajustes y la tecla de borrar quita filas).
 
+- **Pegar y convertir** toma el enlace del portapapeles e inicia la conversión. Si lo pegas directamente en el campo, pulsa **Convertir** o Enter.
+- **Nueva lista** vuelve a mostrar la entrada sin borrar los resultados. Usa **Ocultar entrada** para volver a la tabla o **Ctrl+L** para editar el enlace.
 - **Enlace de la lista** (Spotify, Apple Music o YouTube). Para Spotify, pega una playlist o un álbum (`/playlist/…`, `/album/…`, `/intl-es/…`, `spotify:playlist:…`). El campo te indica si el enlace es válido.
 - **Lista de texto**: pega canciones con formato `Artista - Título`, una por línea. Sirve para playlists privadas o cuando Spotify cambia su web.
 - **Tabla**: las canciones aparecen en vivo mientras se extraen y cambian de estado:
@@ -152,8 +154,10 @@ En Mac, los atajos usan **Cmd** (Cmd+C copia los enlaces seleccionados, Cmd+E el
   - Filtra por texto o por estado. Los contadores de arriba (*encontradas*, *dudosas*, *sin enlace*) también filtran al pulsarlos; otra pulsación vuelve a *Todas*.
   - **Revisar dudosas** recorre las dudosas una a una con el diálogo de versiones (*Saltar* la deja como está, *Terminar revisión* para). Con el filtro *Dudosas* puesto, al corregir una se selecciona la siguiente.
 - **Onda de la lista**: encima de la tabla, una barra por canción (en listas muy largas, cada barra agrupa varias). La altura es la duración y el color, el estado: las dudosas van en amarillo y huecas; las que no tienen enlace son un punto rojo. Pasa el ratón para ver cuál es y pulsa para ir a ella. Al descargar muestra el avance del audio.
-- **Reintentar fallidas**, **Copiar todo** y el menú **Archivo**: *Abrir .csv…*, *Exportar* (`.txt`, `.csv`, `.m3u`) y *Actualizar descarga…*.
-- **Abrir .csv** (menú *Archivo* o arrastrando el `.csv` a la ventana): carga el `.csv` que exporta esta app o el de [Exportify](https://exportify.net) (ver [Importar un .csv](#importar-un-csv-exportify)). Las canciones que ya traen enlace lo conservan; si no trae ninguno (Exportify), se buscan todas en YouTube automáticamente, como en una conversión. Si solo faltan algunas, pulsa **Reintentar fallidas** para buscarlas. El nombre de la lista es el del archivo.
+- **Filtros**. Al buscar por texto o estado, el contador indica cuántas canciones quedan visibles. Púlsalo para quitar ambos filtros.
+- **Reintentar fallidas**, **Copiar todo** y el menú **Archivo**: *Abrir TXT o CSV…*, *Exportar* (`.txt`, `.csv`, `.m3u`) y *Actualizar descarga…*.
+- **Abrir TXT o CSV…** (`Ctrl+O` o `Cmd+O`) permite cargar una lista de texto para revisarla antes de convertirla.
+- **Importar CSV** (menú *Archivo* o arrastrando el `.csv` a la ventana): carga el `.csv` que exporta esta app o el de [Exportify](https://exportify.net) (ver [Importar un .csv](#importar-un-csv-exportify)). Las canciones que ya traen enlace lo conservan; si no trae ninguno (Exportify), se buscan todas en YouTube automáticamente, como en una conversión. Si solo faltan algunas, pulsa **Reintentar fallidas** para buscarlas. El nombre de la lista es el del archivo.
 - **Recientes** (arriba a la derecha): las últimas 10 listas convertidas desde un enlace o descargadas, con su fecha. Pulsar una vuelve a convertirla; las descargadas tienen además *Actualizar descarga* y *Abrir carpeta*. *Borrar recientes* vacía la lista. Las 5 últimas salen también en la pantalla inicial. El **Registro** se abre solo si algo falla.
 - **Actualizar descarga** (menú *Archivo* o *Recientes*): elige una carpeta ya descargada con la app y la [sincroniza](#sincronizar-una-carpeta-de-descargas) con su playlist sin más pasos: vuelve a leer la lista original (el enlace está guardado en la carpeta), busca en YouTube **solo las canciones nuevas** y las descarga en esa carpeta con su formato; las que ya estaban se renumeran si han cambiado de posición. Antes pregunta si quieres mover a `Quitadas/` las canciones que ya no están en la lista. Como con el botón *Descargar audio*, las dudosas también se descargan; el resumen final dice cuántas hay para revisar. Si la carpeta no se descargó con la app (o no guarda el enlace), usa *Convertir* + *Descargar audio*.
 - El `.txt` de enlaces se guarda en la carpeta **`enlaces/`** del proyecto (se cambia en *Ajustes*) con el **nombre de la playlist o álbum** (p. ej. `Mi playlist.txt`; si ya existe, `Mi playlist (2).txt`). Con *Lista de texto* se usa un nombre con la fecha.
@@ -229,7 +233,7 @@ Además, en cada descarga se escribe **`<Nombre de la lista>.m3u8`** dentro de l
 
 ### Importar un `.csv` (Exportify)
 
-`--csv` (y *Archivo → Abrir .csv…* en la interfaz) acepta dos formatos (se detectan por las cabeceras; separador `,` o `;`, con o sin BOM):
+`--csv` (y *Archivo → Abrir TXT o CSV…* en la interfaz) acepta dos formatos (se detectan por las cabeceras; separador `,` o `;`, con o sin BOM):
 - El `.csv` que exporta esta app: conserva enlaces, estados y puntuaciones, así que solo se buscan las que no tienen enlace.
 - El de **[Exportify](https://exportify.net)** (columnas `Track Name`, `Artist Name(s)`, `Album Name`, `Duration (ms)`, `Track URI`): útil para playlists privadas o si la web de Spotify cambia. El nombre de la lista es el del archivo.
 

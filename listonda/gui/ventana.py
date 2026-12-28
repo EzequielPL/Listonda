@@ -5,8 +5,8 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QItemSelectionModel, QMimeData, QSize, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QAction, QColor, QDesktopServices, QFontMetrics, QGuiApplication, QIcon, QKeySequence
+from PySide6.QtCore import QEvent, QItemSelectionModel, QMimeData, QSize, Qt, QTimer, QUrl
+from PySide6.QtGui import QAction, QColor, QDesktopServices, QGuiApplication, QIcon, QKeySequence
 from PySide6.QtWidgets import (
     QAbstractButton, QAbstractItemView, QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame,
     QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox, QPlainTextEdit, QProgressBar,
@@ -31,7 +31,7 @@ from .dialogo_descarga import DialogoDescarga
 from .iconos import poner_icono, punto, renovar_iconos
 from .modelo import FiltroTracks, TrackTableModel
 from .onda import Onda
-from .panel_vacio import PanelVacio
+from .panel_vacio import EtiquetaElidida, PanelVacio
 from .tema import (
     ALTO_MINIMO, ANCHO_MINIMO, aplicar_tema, colores_estado, paleta, px, repolish, tamano_valido,
     tamanos_posibles,
@@ -102,37 +102,6 @@ def texto_reciente(r: dict) -> str:
         nombre = nombre[:49] + "…"
     fecha = fecha_reciente(r)
     return f"{nombre} — {fecha}" if fecha else nombre
-
-
-class EtiquetaElidida(QLabel):
-    """QLabel de una línea que recorta el texto con «…» al ancho disponible (completo en el tooltip)."""
-
-    cambiada = Signal()
-
-    def __init__(self, texto: str = "", **kwargs):
-        super().__init__(**kwargs)
-        # Ignored: el ancho lo decide el layout, no la longitud del texto
-        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
-        self.setMinimumWidth(60)
-        self._completo = ""
-        self.setText(texto)
-
-    def setText(self, texto: str):
-        self._completo = texto
-        self.setToolTip(texto)
-        self._elidir()
-        self.cambiada.emit()
-
-    def texto_completo(self) -> str:
-        return self._completo
-
-    def _elidir(self):
-        ancho = max(self.width(), 60)
-        super().setText(QFontMetrics(self.font()).elidedText(self._completo, Qt.ElideRight, ancho))
-
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        self._elidir()
 
 
 class FilaResaltada(QStyledItemDelegate):
@@ -243,6 +212,12 @@ class MainWindow(QMainWindow):
 
     def _cabecera(self):
         titulo = QLabel("Listonda", objectName="title")
+        self.separador_lista = QLabel("/", objectName="separador")
+        self.titulo_lista = EtiquetaElidida(objectName="heading")
+        self.btn_entrada = QPushButton("Nueva lista", checkable=True)
+        self.btn_entrada.toggled.connect(self._mostrar_entrada)
+        self.btn_entrada.setToolTip(f"Mostrar u ocultar la entrada de listas ({atajo('Ctrl+L')})")
+        poner_icono(self.btn_entrada, "nueva", "accent")
 
         self.btn_tema = QPushButton(objectName="ghost")
         self.btn_tema.clicked.connect(self._cambiar_tema)
@@ -269,7 +244,10 @@ class MainWindow(QMainWindow):
         h.setSpacing(4)
         h.addWidget(logo)
         h.addSpacing(6)
-        h.addWidget(titulo, 1)
+        h.addWidget(titulo)
+        h.addWidget(self.separador_lista)
+        h.addWidget(self.titulo_lista, 1)
+        h.addWidget(self.btn_entrada)
         h.addWidget(self.btn_recientes)
         h.addWidget(self.btn_tema)
         h.addWidget(btn_ajustes)
@@ -288,6 +266,7 @@ class MainWindow(QMainWindow):
         for i, b in enumerate((self.seg_enlace, self.seg_texto)):
             grupo.addButton(b, i)
         grupo.idClicked.connect(self._cambiar_modo)
+        grupo.idClicked.connect(lambda idx: (self.url if idx == 0 else self.texto).setFocus())
         segs = QHBoxLayout()
         segs.setSpacing(4)
         segs.addWidget(self.seg_enlace)
@@ -311,26 +290,22 @@ class MainWindow(QMainWindow):
         self.url.setAcceptDrops(False)   # lo arrastrado lo gestiona la ventana (rellena y convierte)
         self.url.textChanged.connect(self._validar_entrada)
         self.url.returnPressed.connect(self._convertir)
-        pegar = self.btn_pegar = QPushButton("Pegar", objectName="paste")
-        poner_icono(pegar, "pegar")
+        pegar = self.btn_pegar = QPushButton("Pegar y convertir", objectName="primary")
+        pegar.setProperty("grande", True)
+        poner_icono(pegar, "pegar", "on_accent")
         pegar.setToolTip("Pega el enlace del portapapeles y, si es válido, convierte")
         pegar.clicked.connect(self._pegar)
-        pagina_url = QWidget()
-        hu = QHBoxLayout(pagina_url)
-        hu.setContentsMargins(0, 0, 0, 0)
-        hu.addWidget(self.url, 1)
-        hu.addWidget(pegar)
-
         self.texto = QPlainTextEdit(placeholderText="Una canción por línea:\nBruno Mars - Locked Out of Heaven\nRosalía - Despechá")
         self.texto.setTabChangesFocus(True)   # Tab sale del campo en vez de escribir un tabulador
         self.texto.setAccessibleName("Lista de texto, una canción por línea")
         self.texto.setAcceptDrops(False)
         self.texto.textChanged.connect(self._validar_entrada)
 
-        self.paginas_entrada = [pagina_url, self.texto]
+        self.paginas_entrada = [self.url, self.texto]
         self.modo = 0
 
         self.btn_convertir = QPushButton("Convertir", objectName="primary")
+        poner_icono(self.btn_convertir, "flecha", "on_accent")
         self.btn_convertir.setProperty("grande", True)
         self.btn_convertir.setCursor(Qt.PointingHandCursor)
         self.btn_convertir.clicked.connect(self._convertir)
@@ -340,6 +315,7 @@ class MainWindow(QMainWindow):
         for pagina in self.paginas_entrada:
             col.addWidget(pagina)
         h.addLayout(col, 1)
+        h.addWidget(pegar, 0, Qt.AlignTop)
         h.addWidget(self.btn_convertir, 0, Qt.AlignTop)
         v.addLayout(h)
         c.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
@@ -417,6 +393,10 @@ class MainWindow(QMainWindow):
             self.filtro_estado.addItem(nombre)
         self.filtro_texto.textChanged.connect(self._aplicar_filtro)
         self.filtro_estado.currentIndexChanged.connect(self._aplicar_filtro)
+        self.btn_filtro = QPushButton(objectName="filtroActivo")
+        poner_icono(self.btn_filtro, "cerrar", "muted")
+        self.btn_filtro.setToolTip("Quitar todos los filtros")
+        self.btn_filtro.clicked.connect(self._limpiar_filtros)
         self.btn_revisar = QPushButton("Revisar dudosas")
         poner_icono(self.btn_revisar, "revisar")
         self.btn_revisar.setToolTip("Recorre las dudosas una a una para elegir la versión correcta")
@@ -424,6 +404,7 @@ class MainWindow(QMainWindow):
         h = QHBoxLayout()
         h.addWidget(self.filtro_texto, 1)
         h.addWidget(self.filtro_estado)
+        h.addWidget(self.btn_filtro)
         h.addWidget(self.btn_revisar)
         return h
 
@@ -465,10 +446,23 @@ class MainWindow(QMainWindow):
         self.addAction(self.accion_elegir)
 
         self.vacio = PanelVacio(self._abrir_reciente, self._actualizar_descarga)
-        self.vacio.abrir_csv.connect(lambda: self._abrir_csv())
+        self.vacio.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Ignored)
+        self.vacio.abrir_lista.connect(self._abrir_lista)
+        self.vacio.btn_importar.setToolTip(f"Abrir lista ({atajo('Ctrl+O')})")
         self.stack_tabla = QStackedWidget()
         self.stack_tabla.addWidget(self.vacio)
         self.stack_tabla.addWidget(self.tabla)
+        self.sin_resultados = card()
+        v = QVBoxLayout(self.sin_resultados)
+        v.addStretch()
+        v.addWidget(QLabel("Sin coincidencias", objectName="heading", alignment=Qt.AlignCenter))
+        v.addWidget(QLabel("Prueba con otro texto o cambia el estado.", objectName="muted",
+                           alignment=Qt.AlignCenter))
+        mostrar = QPushButton("Mostrar todas las canciones")
+        mostrar.clicked.connect(self._limpiar_filtros)
+        v.addWidget(mostrar, 0, Qt.AlignHCenter)
+        v.addStretch()
+        self.stack_tabla.addWidget(self.sin_resultados)
         return self.stack_tabla
 
     def _pie(self):
@@ -483,10 +477,10 @@ class MainWindow(QMainWindow):
         self.btn_exportar = QToolButton(text="Archivo", objectName="ghost", popupMode=QToolButton.InstantPopup,
                                         toolButtonStyle=Qt.ToolButtonTextBesideIcon)
         poner_icono(self.btn_exportar, "archivo", "muted")
-        self.btn_exportar.setToolTip("Abrir un .csv, exportar la lista o actualizar una descarga")
+        self.btn_exportar.setToolTip("Abrir TXT o CSV, exportar la lista o actualizar una descarga")
         menu = QMenu(self.btn_exportar)
-        menu.addAction("Abrir .csv…", lambda: self._abrir_csv()).setToolTip(
-            "Carga un .csv exportado por esta app o por Exportify")
+        menu.addAction("Abrir TXT o CSV…", self._abrir_lista).setToolTip(
+            "Carga una lista de texto o un CSV de Listonda o Exportify")
         menu.addSeparator()
         self.acciones_exportar = [menu.addAction(f"Exportar · {desc}", lambda e=ext: self._exportar(e))
                                   for ext, desc in FORMATOS.items()]
@@ -531,6 +525,7 @@ class MainWindow(QMainWindow):
         accion(["Ctrl+-"], lambda: self._paso_tamano(-1))
         accion(["Ctrl+0"], lambda: self._cambiar_tamano(100))
         accion(["Ctrl+F"], self._foco_filtro)
+        accion(["Ctrl+O"], self._abrir_lista)
         accion(["Ctrl+L"], self._foco_enlace)
         accion(["Ctrl+Shift+C"], lambda: self.btn_copiar.isEnabled() and self._copiar_todo())
         self.btn_convertir.setToolTip(f"Convertir ({atajo('Ctrl+Return')})")
@@ -549,7 +544,21 @@ class MainWindow(QMainWindow):
             pagina.setVisible(i == idx)
         self._validar_entrada()
 
+    def _mostrar_entrada(self, abierta: bool):
+        self.tarjeta_entrada.setVisible(abierta or not self.model.tracks)
+        self.btn_entrada.setText("Ocultar entrada" if abierta else "Nueva lista")
+        poner_icono(self.btn_entrada, "cerrar" if abierta else "nueva", "muted" if abierta else "accent")
+        if abierta:
+            campo = self.url if self.modo == 0 else self.texto
+            campo.setFocus(Qt.ShortcutFocusReason)
+            campo.selectAll()
+        elif self.model.tracks:
+            self.tabla.setFocus(Qt.ShortcutFocusReason)
+
     def _validar_entrada(self):
+        vacio = self.modo == 0 and not self.url.text().strip()
+        self.btn_pegar.setVisible(vacio)
+        self.btn_convertir.setVisible(not vacio)
         if self.modo == 0:
             txt = self.url.text().strip()
             src = parse_source(txt) if txt else None
@@ -557,13 +566,15 @@ class MainWindow(QMainWindow):
             repolish(self.url)
             self.lbl_ayuda.setText(
                 "" if not txt else f"{src.provider} · {NOMBRE_TIPO.get(src.kind, 'Álbum')}" if src
-                else "Enlace no reconocido"
+                else "Revisa el enlace"
             )
             ok = src is not None
         else:
             n = len(parse_text_list(self.texto.toPlainText()))
             self.lbl_ayuda.setText(plural(n, "canción", "canciones") if n else "")
             ok = n > 0
+        self.lbl_ayuda.setProperty("invalido", self.modo == 0 and not vacio and not ok)
+        repolish(self.lbl_ayuda)
         if not self.ocupado:
             self.btn_convertir.setEnabled(ok)
 
@@ -576,6 +587,14 @@ class MainWindow(QMainWindow):
             Status.FAILED: f"{c[Status.FAILED]} sin enlace",
         }
         hay = bool(self.model.tracks)
+        if not hay:
+            self.btn_entrada.setChecked(False)
+        self.separador_lista.setVisible(hay)
+        nombre = (self.nombre_lista or "Lista de canciones") if hay else ""
+        if self.titulo_lista.texto_completo() != nombre:
+            self.titulo_lista.setText(nombre)
+        self.btn_entrada.setVisible(hay and not self.ocupado)
+        self.tarjeta_entrada.setVisible(not hay or self.btn_entrada.isChecked())
         filtro = self.filtro_estado.currentIndex()
         for estado, chip in self.chips.items():
             chip.setText(textos[estado])
@@ -584,7 +603,15 @@ class MainWindow(QMainWindow):
             activo = filtro == FILTRO_CHIP[estado]
             chip.setChecked(activo)
             chip.setToolTip("Mostrar todas" if activo else f"Mostrar solo: {FILTROS_ESTADO[FILTRO_CHIP[estado]][0].lower()}")
-        self.stack_tabla.setCurrentIndex(1 if hay else 0)
+        visibles = self.proxy.rowCount()
+        filtrada = hay and (filtro != FILTRO_TODAS or bool(self.filtro_texto.text().strip()))
+        self.btn_filtro.setVisible(filtrada)
+        if filtrada:
+            cuenta = f"{visibles} de {len(self.model.tracks)}"
+            self.btn_filtro.setText(cuenta)
+            self.btn_filtro.setAccessibleName(f"{cuenta} canciones visibles. Quitar filtros")
+        pagina = self.tabla if visibles else self.sin_resultados
+        self.stack_tabla.setCurrentWidget(pagina if hay else self.vacio)
         # La columna Audio solo aparece cuando hay una descarga (en curso o terminada)
         sin_audio = not self.model.audio
         if self.tabla.isColumnHidden(TrackTableModel.COL_AUDIO) != sin_audio:
@@ -592,9 +619,6 @@ class MainWindow(QMainWindow):
         con_enlace = any(t.youtube_url for t in self.model.tracks)
         libre = not self.ocupado
         self._mostrar_estado()
-        if self.btn_convertir.property("discreto") != hay:
-            self.btn_convertir.setProperty("discreto", hay)
-            repolish(self.btn_convertir)
         for control in (self.onda, self.filtro_texto, self.filtro_estado, self.btn_copiar, self.btn_descargar):
             control.setVisible(hay)
         reintentables = c[Status.FAILED] + c[Status.PENDING] > 0 and c[Status.PENDING] != len(self.model.tracks)
@@ -604,7 +628,7 @@ class MainWindow(QMainWindow):
         self.vacio.btn_importar.setVisible(libre)
         if not hay:
             self.vacio.titulo.setText("Arrastra tu lista aquí" if libre else "Preparando tu lista…")
-            self.vacio.guia.setText("Vale un enlace o un archivo TXT o CSV." if libre
+            self.vacio.guia.setText("Usa un enlace público o un archivo TXT o CSV." if libre
                                     else "Las canciones aparecerán aquí a medida que se carguen.")
             self.vacio.set_recientes(self.ajustes.recientes() if libre else [], fecha_reciente)
         self.btn_copiar.setEnabled(con_enlace and libre)
@@ -634,6 +658,11 @@ class MainWindow(QMainWindow):
         if not ocupado:
             self._validar_entrada()
         self._refrescar()
+
+    def _limpiar_filtros(self):
+        self.filtro_texto.clear()
+        self.filtro_estado.setCurrentIndex(FILTRO_TODAS)
+        self._foco_filtro()
 
     def _aplicar_filtro(self):
         self.proxy.set_filtro(self.filtro_texto.text(), FILTROS_ESTADO[self.filtro_estado.currentIndex()][1])
@@ -676,7 +705,7 @@ class MainWindow(QMainWindow):
     # Arrastrar y soltar / portapapeles ───────────────────────────────────────
 
     def _resaltar_entrada(self, si: bool):
-        for panel in (self.tarjeta_entrada, self.vacio):
+        for panel in (self.tarjeta_entrada, self.vacio, self.tabla, self.sin_resultados):
             panel.setProperty("drop", si)
             repolish(panel)
         self.vacio.onda.activar(si)
@@ -710,27 +739,53 @@ class MainWindow(QMainWindow):
         if tipo == "csv":
             self._abrir_csv(Path(valor))
             return
+        self._abrir_txt(Path(valor))
+
+    def _abrir_lista(self):
+        if self.ocupado:
+            return
+        elegido, _ = QFileDialog.getOpenFileName(
+            self, "Abrir lista", self.ajustes["out_dir"],
+            f"Listas (*.txt *.csv);;Texto (*.txt);;{IMPORTABLES['csv']}")
+        if elegido:
+            ruta = Path(elegido)
+            if ruta.suffix.lower() == ".txt":
+                self._abrir_txt(ruta)
+            else:
+                self._abrir_csv(ruta)
+
+    def _abrir_txt(self, ruta: Path):
         try:
-            texto = Path(valor).read_text(encoding="utf-8-sig", errors="ignore")
+            texto = ruta.read_text(encoding="utf-8-sig", errors="ignore")
         except OSError as e:
-            self.lbl_fase.setText(f"No se pudo leer {Path(valor).name}: {e}")
+            self.lbl_fase.setText(f"No se pudo leer {ruta.name}: {e}")
             return
         self._cambiar_modo(1)
+        if self.model.tracks:
+            self.btn_entrada.setChecked(True)
         self.texto.setPlainText(texto)
-        self.lbl_fase.setText(f"Lista cargada de {Path(valor).name}: pulsa Convertir")
+        self.lbl_fase.setText(f"Lista cargada de {ruta.name}: pulsa Convertir")
 
     def _pegar(self):
         self._cambiar_modo(0)
-        self.url.setText(QGuiApplication.clipboard().text().strip())
+        texto = QGuiApplication.clipboard().text().strip()
+        if not texto:
+            self.lbl_ayuda.setText("Portapapeles vacío")
+            self.url.setFocus()
+            return
+        self.url.setText(texto)
         if self.btn_convertir.isEnabled() and not self.ocupado:
             self._convertir()
+        else:
+            self.url.setFocus()
+            self.url.selectAll()
 
     def _on_estado_app(self, estado):
         if estado == Qt.ApplicationActive:
             self._autopegar()
 
     def _autopegar(self):
-        if self.ocupado or self.modo != 0 or self.url.text().strip():
+        if self.ocupado or self.tarjeta_entrada.isHidden() or self.modo != 0 or self.url.text().strip():
             return
         texto = QGuiApplication.clipboard().text().strip()
         if len(texto) > 2000:
@@ -745,7 +800,7 @@ class MainWindow(QMainWindow):
     # Atajos ──────────────────────────────────────────────────────────────────
 
     def _atajo_convertir(self):
-        if not self.ocupado:
+        if not self.ocupado and not self.tarjeta_entrada.isHidden():
             self._convertir()
 
     def _cancelar(self):
@@ -762,6 +817,8 @@ class MainWindow(QMainWindow):
         if self.ocupado:
             return
         self._cambiar_modo(0)
+        if self.model.tracks:
+            self.btn_entrada.setChecked(True)
         self.url.setFocus(Qt.ShortcutFocusReason)
         self.url.selectAll()
 
@@ -784,8 +841,11 @@ class MainWindow(QMainWindow):
         """Cambia de lista: pone `tracks` en la tabla (vacía si no hay) y su nombre y enlace."""
         self.btn_archivo.setVisible(False)
         self.nombre_lista, self.origen_lista = nombre, origen
+        self.lbl_fase.setText("Listo")
+        self.btn_entrada.setChecked(False)
         self.total_verificado, self.carpeta_auto = None, ""
-        self.filtro_estado.setCurrentIndex(0)   # un filtro de la lista anterior escondería filas
+        self.filtro_texto.clear()
+        self.filtro_estado.setCurrentIndex(FILTRO_TODAS)
         self.model.set_tracks(tracks or [])
 
     def _buscar_filas(self, rows: list[int], use_cache: bool, guardar: bool = False):
@@ -872,6 +932,8 @@ class MainWindow(QMainWindow):
     def _on_nombre(self, nombre: str):
         self.nombre_lista = nombre.strip()
         if self.nombre_lista:
+            if self.model.tracks:
+                self.titulo_lista.setText(self.nombre_lista)
             self._log(f"Lista: {self.nombre_lista}")
 
     def _on_error(self, msg: str):
@@ -912,8 +974,7 @@ class MainWindow(QMainWindow):
                 self._on_error(mensaje)
                 return
         estado = "Cancelado" if cancelado else "Error" if w.fallo else "Listo"
-        titulo = f"«{self.nombre_lista}» · " if self.nombre_lista else ""
-        self.lbl_fase.setText(f"{estado}: {titulo}{n_links} de {plural(len(tracks), 'canción', 'canciones')} con enlace")
+        self.lbl_fase.setText(f"{estado} · {n_links} de {plural(len(tracks), 'canción', 'canciones')} con enlace")
         if w.url and tracks and not w.fallo and not cancelado:
             self.ajustes.agregar_reciente(w.url, self.nombre_lista, w.sync_folder or "")
         if guardar and n_links and w.opts["auto_save"] and not cancelado and not w.fallo:
@@ -1424,6 +1485,7 @@ class MainWindow(QMainWindow):
         self.logo.setPixmap(QIcon(str(ICON_PATH)).pixmap(px(32), px(32)))
         for control in (self.url, self.btn_pegar, self.btn_convertir):
             control.setFixedHeight(px(44))
+        self.btn_convertir.setMinimumWidth(self.btn_pegar.sizeHint().width())
         self.texto.setFixedHeight(px(110))
         self.log_view.setFixedHeight(px(88))
         self.tabla.verticalHeader().setDefaultSectionSize(px(40))
