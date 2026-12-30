@@ -137,7 +137,7 @@ O con doble clic (usan el entorno virtual `.venv/`; si no existe, te piden ejecu
 - **Windows:** `abrir_app.bat`
 - **macOS:** `abrir_app.command`. La primera vez, macOS puede bloquearlo por venir de internet: haz **clic derecho → Abrir → Abrir**. Si dice que no tiene permisos, ejecuta una vez `chmod +x abrir_app.command instalar.command`.
 
-En Mac, los atajos usan **Cmd** (Cmd+C copia los enlaces seleccionados, Cmd+E elige otra versión, Cmd+, abre los Ajustes y la tecla de borrar quita filas).
+En Mac, los atajos usan **Cmd** (Cmd+C copia los enlaces seleccionados, Cmd+E elige otra versión, Cmd+, abre los Ajustes la tecla de borrar quita filas y Cmd+Z las devuelve).
 
 - **Pegar y convertir** toma el enlace del portapapeles e inicia la conversión. Si lo pegas directamente en el campo, pulsa **Convertir** o Enter.
 - **Nueva lista** vuelve a mostrar la entrada sin borrar los resultados. Usa **Ocultar entrada** para volver a la tabla o **Ctrl+L** para editar el enlace.
@@ -148,7 +148,7 @@ En Mac, los atajos usan **Cmd** (Cmd+C copia los enlaces seleccionados, Cmd+E el
   - La columna **Vídeo encontrado** muestra el título del vídeo elegido, para ver de un vistazo si es la canción correcta.
   - Haz clic en una cabecera para **ordenar** (por número, título, artista, duración, estado…).
   - Doble clic en el enlace para **pegar otro** a mano. Doble clic en el resto de la fila para abrir el vídeo.
-  - **Elegir otra versión…** (clic derecho o `Ctrl+E`): lista los vídeos candidatos con su canal, su duración comparada con la original (p. ej. «+0:05») y su puntuación; el actual va marcado con ●. *Escuchar* lo abre en el navegador y *Usar esta versión* (o doble clic) lo elige. Si no hay candidatos guardados, los busca sin bloquear la ventana.
+  - **Elegir otra versión…** (clic derecho o `Ctrl+E`): lista los vídeos candidatos con su canal, su duración comparada con la original (p. ej. «+0:05») y cuánto se parece; el actual va marcado con ●. *Escuchar* lo abre en el navegador y *Usar esta versión* (o doble clic) lo elige. Si no hay candidatos guardados, los busca sin bloquear la ventana.
   - Clic derecho: abrir, copiar, buscar a mano en YouTube, **marcar como correcta** (una dudosa que en realidad está bien), reintentar la búsqueda, **descargar solo las seleccionadas** o quitar la fila.
   - Tus correcciones (enlace pegado, versión elegida o «marcar como correcta») se **recuerdan**: si vuelves a convertir la misma lista, esas canciones salen como *manual* con tu elección (requiere la caché de búsquedas activada en *Ajustes*).
   - Filtra por texto o por estado. Los contadores de arriba (*encontradas*, *dudosas*, *sin enlace*) también filtran al pulsarlos; otra pulsación vuelve a *Todas*.
@@ -169,7 +169,7 @@ En Mac, los atajos usan **Cmd** (Cmd+C copia los enlaces seleccionados, Cmd+E el
 - Mientras hay trabajo en curso, el botón **Cancelar** (o `Esc`) está junto a la barra de progreso. Al terminar una conversión o descarga con la ventana en segundo plano, la app te avisa (parpadea en la barra de tareas / rebota en el Dock).
 - **Copiar cada enlace al portapapeles**, con una pausa configurable entre copias, para MediaHuman.
 - **Tamaño de los textos** (en *Ajustes*, del 100 al 200 %): para pantallas de alta resolución. Crecen también los botones, los iconos y las filas, y se aplica al momento, sin reiniciar. Con el teclado: `Ctrl` `+`, `Ctrl` `-` y `Ctrl` `0` (normal). Solo se ofrecen los tamaños con los que la ventana cabe en tu pantalla.
-- **Ajustes**: carpeta de salida (`.txt`/`.csv`/`.m3u`; por defecto `enlaces/`), carpeta de audio (descargas), guardado automático del `.txt`, plantilla de búsqueda, número de candidatos, caché de búsquedas, parámetros de scroll y navegador visible (para depurar).
+- **Ajustes**: carpeta de enlaces (`.txt`/`.csv`/`.m3u`; por defecto `enlaces/`), carpeta de audio (descargas), guardado automático del `.txt`, plantilla de búsqueda, número de candidatos, caché de búsquedas, parámetros de scroll y navegador visible (para depurar).
 - Tema claro u oscuro.
 
 La configuración se guarda automáticamente. La caché de búsquedas está en:
@@ -303,7 +303,7 @@ Tests: `python -m pytest`. GitHub Actions los ejecuta en Windows y macOS en cada
 | Error | Causa | Solución |
 |---|---|---|
 | «No se encontraron canciones» | Playlist privada o Spotify cambió su web | Activa *Mostrar el navegador* en Ajustes, o pega la lista como texto |
-| Faltan canciones al final | El scroll paró antes de tiempo | Sube *Pausa de scroll* o *Vueltas sin cambios* en Ajustes |
+| Faltan canciones al final | El scroll paró antes de tiempo | Sube *Pausa al bajar por la lista* o *Intentos al final de la lista* en Ajustes |
 | Muchas «sin match» o errores de YouTube | yt-dlp desactualizado o límite de peticiones | `pip install -U yt-dlp` y reintenta las fallidas |
 | `playwright._impl._errors.Error` | Chromium no instalado | `python -m playwright install chromium` |
 | `pyperclip could not find a copy/paste mechanism` (CLI, Linux) | Falta `xclip` | `sudo apt install xclip` |

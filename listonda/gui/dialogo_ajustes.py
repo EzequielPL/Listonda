@@ -1,6 +1,6 @@
 """Diálogo de ajustes."""
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEvent, QObject, Qt
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout, QGroupBox,
     QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QScrollArea, QSpinBox, QVBoxLayout, QWidget,
@@ -11,7 +11,27 @@ from ..download import MAX_SIMULTANEAS
 from .ajustes import DEFAULTS, Ajustes
 from .constantes import CACHE_PATH, atajo
 from .dialogo_actualizar import abrir_actualizar, texto_version
-from .tema import px, tamano_valido, tamanos_posibles
+from .tema import px, repolish, tamano_valido, tamanos_posibles
+
+VARIABLES = "Variables: {artist}, {title} y {album}"
+
+
+def plantilla_valida(texto: str) -> bool:
+    """¿Se puede buscar con esta plantilla? Vacía vale: se usa la normal."""
+    try:
+        return not texto.strip() or texto.format(artist="a", title="b", album="c") != texto
+    except (KeyError, IndexError, ValueError, AttributeError):
+        return False
+
+
+class SinRueda(QObject):
+    """La rueda desplaza el diálogo; sin esto cambiaría el campo que pase bajo el ratón."""
+
+    def eventFilter(self, objeto, event):
+        if event.type() == QEvent.Wheel:
+            event.ignore()
+            return True
+        return super().eventFilter(objeto, event)
 
 
 # ── Diálogo de ajustes ───────────────────────────────────────────────────────
@@ -34,16 +54,17 @@ class DialogoAjustes(QDialog):
         self.mostrar_nav.setChecked(not ajustes["headless"])
         self.n_results = QSpinBox(minimum=1, maximum=10, value=ajustes["n_results"])
         self.plantilla = QLineEdit(ajustes["query_template"])
-        self.plantilla.setToolTip("Variables: {artist}, {title}, {album}")
+        self.lbl_plantilla = QLabel(VARIABLES, objectName="muted")
+        self.plantilla.textChanged.connect(self._validar_plantilla)
         self.scroll_pausa = QDoubleSpinBox(minimum=0.2, maximum=5, singleStep=0.1, value=ajustes["scroll_pause"], suffix=" s")
         self.fin_vueltas = QSpinBox(minimum=2, maximum=40, value=ajustes["end_rounds"])
         self.usar_cache = QCheckBox("Recordar búsquedas anteriores (más rápido)")
         self.usar_cache.setChecked(ajustes["use_cache"])
-        self.auto_guardar = QCheckBox("Guardar .txt automáticamente al terminar")
+        self.auto_guardar = QCheckBox("Guardar los enlaces en un .txt al terminar")
         self.auto_guardar.setChecked(ajustes["auto_save"])
         self.carpeta = QLineEdit(ajustes["out_dir"])
         self.carpeta_audio = QLineEdit(ajustes["audio_dir"])
-        self.carpeta_audio.setToolTip("Cada playlist se descarga en una subcarpeta con su nombre")
+        self.carpeta_audio.setToolTip("Cada lista se descarga en una subcarpeta con su nombre")
         self.clip = QCheckBox("Copiar cada enlace al portapapeles")
         self.clip.setToolTip("Útil con MediaHuman u otros gestores que detectan enlaces del portapapeles.\n"
                              "Solo se copian las encontradas y las manuales, no las dudosas.")
@@ -59,15 +80,20 @@ class DialogoAjustes(QDialog):
                                     "Si ves errores 403 o 429, baja este número.")
         for numero in (self.simultaneas, self.n_results, self.scroll_pausa, self.fin_vueltas, self.pausa):
             numero.lineEdit().setTextMargins(8, 0, 0, 0)   # Qt no aplica la hoja de estilos a este campo
+        sin_rueda = SinRueda(self)
+        for campo in (self.tamano, self.simultaneas, self.n_results, self.scroll_pausa, self.fin_vueltas, self.pausa):
+            campo.installEventFilter(sin_rueda)
+        for campo in (self.scroll_pausa, self.fin_vueltas):
+            campo.setToolTip("Súbelo si faltan canciones al final de una lista larga")
         self.clip.toggled.connect(self.pausa.setEnabled)
         self.pausa.setEnabled(self.clip.isChecked())
-        vaciar = QPushButton("Vaciar caché de búsquedas")
+        vaciar = self.btn_vaciar = QPushButton("Borrar búsquedas guardadas…")
         vaciar.clicked.connect(self._vaciar_cache)
 
         apariencia = self._grupo("Apariencia")
         apariencia.addRow("Tamaño de los textos", self.tamano)
         carpetas = self._grupo("Carpetas")
-        carpetas.addRow("Carpeta de salida", self._fila_carpeta(self.carpeta, "Carpeta de salida"))
+        carpetas.addRow("Carpeta de enlaces", self._fila_carpeta(self.carpeta, "Carpeta de enlaces"))
         carpetas.addRow("", self.auto_guardar)
         carpetas.addRow("Carpeta de audio", self._fila_carpeta(self.carpeta_audio, "Carpeta de audio"))
         descargas = self._grupo("Descargas")
@@ -78,6 +104,7 @@ class DialogoAjustes(QDialog):
         portapapeles.addRow("Pausa entre enlaces", self.pausa)
         busqueda = self._grupo("Búsqueda")
         busqueda.addRow("Búsqueda en YouTube", self.plantilla)
+        busqueda.addRow("", self.lbl_plantilla)
         busqueda.addRow("Candidatos por canción", self.n_results)
         busqueda.addRow("", self.usar_cache)
         fila_vaciar = QHBoxLayout()
@@ -85,8 +112,8 @@ class DialogoAjustes(QDialog):
         fila_vaciar.addStretch(1)
         busqueda.addRow("", fila_vaciar)
         avanzado = self._grupo("Avanzado")
-        avanzado.addRow("Pausa de scroll", self.scroll_pausa)
-        avanzado.addRow("Vueltas sin cambios para parar", self.fin_vueltas)
+        avanzado.addRow("Pausa al bajar por la lista", self.scroll_pausa)
+        avanzado.addRow("Intentos al final de la lista", self.fin_vueltas)
         avanzado.addRow("", self.mostrar_nav)
         # yt-dlp: los errores 403 / «nsig» / «not a bot» suelen arreglarse actualizándolo
         self.lbl_ytdlp = QLabel(texto_version(actualizar.version_ytdlp()), objectName="muted")
@@ -113,7 +140,7 @@ class DialogoAjustes(QDialog):
         for grupo in self.grupos:
             grupos.addWidget(grupo)
         grupos.addStretch(1)
-        zona = QScrollArea(widgetResizable=True)
+        zona = self.zona = QScrollArea(widgetResizable=True)
         zona.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         zona.setWidget(pagina)
         lay = QVBoxLayout(self)
@@ -171,13 +198,37 @@ class DialogoAjustes(QDialog):
             campo.setText(d)
 
     def _vaciar_cache(self):
+        caja = QMessageBox(QMessageBox.Warning, "Borrar búsquedas guardadas",
+                           "¿Borrar las búsquedas guardadas?\n\nTambién se olvidan las versiones que elegiste a mano. "
+                           "Las listas se volverán a buscar en YouTube. No se puede deshacer.",
+                           QMessageBox.NoButton, self)
+        borrar = caja.addButton("Borrar", QMessageBox.DestructiveRole)
+        cancelar = caja.addButton("Cancelar", QMessageBox.RejectRole)
+        caja.setDefaultButton(cancelar)
+        caja.exec()
+        if caja.clickedButton() is not borrar:
+            return
         CACHE_PATH.unlink(missing_ok=True)
-        QMessageBox.information(self, "Caché", "Caché de búsquedas vaciada.")
+        self.btn_vaciar.setText("Búsquedas borradas")
+        self.btn_vaciar.setEnabled(False)
+
+    def _validar_plantilla(self):
+        ok = plantilla_valida(self.plantilla.text())
+        self.plantilla.setProperty("state", "" if ok else "invalid")
+        self.lbl_plantilla.setText(VARIABLES if ok else "Usa al menos una de estas: {artist}, {title}, {album}")
+        self.lbl_plantilla.setProperty("invalido", not ok)
+        repolish(self.plantilla)
+        repolish(self.lbl_plantilla)
 
     def _actualizar_ytdlp(self):
         abrir_actualizar(self)
 
     def accept(self):
+        if not plantilla_valida(self.plantilla.text()):
+            self._validar_plantilla()
+            self.plantilla.setFocus()
+            self.zona.ensureWidgetVisible(self.plantilla)
+            return
         a = self.ajustes
         a["text_size"] = self.tamano.currentData()
         a["headless"] = not self.mostrar_nav.isChecked()

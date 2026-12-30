@@ -11,7 +11,7 @@ from ..download import (
 )
 from ..models import Status, Track, fmt_duration
 from ..youtube import url_youtube, youtube_id
-from .constantes import ETIQUETA_ESTADO
+from .constantes import ETIQUETA_ESTADO, parecido
 from .tema import PALETAS, colores_estado
 
 
@@ -119,7 +119,7 @@ class TrackTableModel(QAbstractTableModel):
                     return f"No se pudo descargar: {self.motivos_audio.get(row) or 'error desconocido'}"
                 return None
             if col in (self.COL_ENLACE, self.COL_VIDEO) and t.youtube_title:
-                score = "" if t.score is None else f"  ·  puntuación {t.score:.2f}"
+                score = "" if t.score is None else f"  ·  parecido {parecido(t.score)}"
                 accion = "Doble clic para pegar otro enlace" if col == self.COL_ENLACE else \
                     "Clic derecho → «Elegir otra versión…» para cambiarlo"
                 return f"{t.youtube_title}{score}\n{accion}"
@@ -212,6 +212,24 @@ class TrackTableModel(QAbstractTableModel):
                 return {i - bisect_left(quitadas, i): v for i, v in d.items() if i not in quitadas}
             self.audio, self.motivos_audio = reindexar(self.audio), reindexar(self.motivos_audio)
             self._audio_changed()
+
+    def quitar(self, rows: list[int]) -> list[tuple]:
+        """Quita las filas y devuelve lo necesario para que `reponer` las deje donde estaban."""
+        quitadas = [(r, self.tracks[r], self.audio.get(r), self.motivos_audio.get(r)) for r in sorted(set(rows))]
+        self.remove_rows(rows)
+        return quitadas
+
+    def reponer(self, quitadas: list[tuple]):
+        for row, t, audio, motivo in quitadas:   # de arriba abajo: cada una cae en su sitio
+            self.beginInsertRows(QModelIndex(), row, row)
+            self.tracks.insert(row, t)
+            self.audio = {i + (i >= row): v for i, v in self.audio.items()}
+            self.motivos_audio = {i + (i >= row): v for i, v in self.motivos_audio.items()}
+            if audio is not None:
+                self.audio[row] = audio
+            if motivo is not None:
+                self.motivos_audio[row] = motivo
+            self.endInsertRows()
 
     # Estado de la descarga de audio
     def _audio_changed(self, row: int | None = None):

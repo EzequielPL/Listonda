@@ -6,7 +6,9 @@ from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QItemSelectionModel, QMimeData, QSize, Qt, QTimer, QUrl
-from PySide6.QtGui import QAction, QColor, QDesktopServices, QGuiApplication, QIcon, QKeySequence
+from PySide6.QtGui import (
+    QAccessible, QAccessibleAnnouncementEvent, QAction, QColor, QDesktopServices, QGuiApplication, QIcon, QKeySequence,
+)
 from PySide6.QtWidgets import (
     QAbstractButton, QAbstractItemView, QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame,
     QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox, QPlainTextEdit, QProgressBar,
@@ -157,6 +159,8 @@ class MainWindow(QMainWindow):
         self.total_verificado = None
         self._cerrar_al_terminar = False          # se pidió salir con trabajo en curso
         self._ultimo_autopegado = ""
+        self._quitadas: list[list[tuple]] = []    # lo que devuelve «Deshacer», de lo más antiguo a lo último
+        self._texto_quitadas = ""                 # aviso junto al que se ofrece «Deshacer»
         # Línea de progreso: fase, total, hechas y canción en curso
         self._fase, self._total, self._hechas = "", 0, 0
         self._en_curso = ""             # «Artista – Título» de la canción en curso
@@ -171,6 +175,7 @@ class MainWindow(QMainWindow):
         self.model = TrackTableModel(self.ajustes["theme"])
         self.model.enlace_rechazado.connect(self._on_enlace_rechazado)
         self.model.enlace_editado.connect(self._recordar)
+        self.model.modelReset.connect(self._quitadas.clear)   # otra lista: ya no hay dónde reponerlas
         self.proxy = FiltroTracks()
         self.proxy.setSourceModel(self.model)
 
@@ -187,6 +192,7 @@ class MainWindow(QMainWindow):
         lay.addWidget(self._tabla(), 1)
         lay.addWidget(self._pie())
         self.log_view = QPlainTextEdit(objectName="log", readOnly=True, maximumBlockCount=2000)
+        self.log_view.setAccessibleName("Registro")
         self.log_view.setPlaceholderText("Aquí aparece el detalle de cada conversión y descarga.")
         self.log_view.setVisible(False)
         lay.addWidget(self.log_view)
@@ -349,7 +355,12 @@ class MainWindow(QMainWindow):
         poner_icono(self.btn_archivo, "carpeta", "muted")
         self.btn_archivo.setVisible(False)
         self.btn_archivo.clicked.connect(self._abrir_carpeta)
+        self.btn_deshacer = QPushButton("Deshacer")
+        self.btn_deshacer.setToolTip(f"Devolver a la lista lo que acabas de quitar ({atajo('Ctrl+Z')})")
+        self.btn_deshacer.setVisible(False)
+        self.btn_deshacer.clicked.connect(self._deshacer_quitar)
         self.barra = QProgressBar(textVisible=False)
+        self.barra.setAccessibleName("Progreso")
         self.barra.setVisible(False)
         self.btn_cancelar = QPushButton("Cancelar", objectName="cancelar")
         self.btn_cancelar.setToolTip("Cancelar (Esc)")
@@ -359,6 +370,7 @@ class MainWindow(QMainWindow):
         h = QHBoxLayout()
         h.setSpacing(8)
         h.addWidget(self.lbl_fase, 1)
+        h.addWidget(self.btn_deshacer)
         h.addWidget(self.btn_archivo)
         h.addWidget(self.btn_cancelar)
         for estado, chip in self.chips.items():
@@ -375,12 +387,21 @@ class MainWindow(QMainWindow):
         v.addWidget(self.onda)
         v.addWidget(self.barra)
         self.lbl_fase.cambiada.connect(self._mostrar_estado)
+        self.lbl_fase.cambiada.connect(self._anunciar)
         return self.zona_estado
 
     def _mostrar_estado(self):
         """Sin lista ni nada que contar, el panel vacío ya explica qué hacer: sobra la línea «Listo»."""
         self.zona_estado.setVisible(
             bool(self.model.tracks) or self.ocupado or self.lbl_fase.texto_completo() != "Listo")
+        self.btn_deshacer.setVisible(
+            bool(self._quitadas) and not self.ocupado and self.lbl_fase.texto_completo() == self._texto_quitadas)
+
+    def _anunciar(self):
+        """Los lectores de pantalla no leen solos una etiqueta que cambia. El avance canción a canción no se anuncia."""
+        texto = self.lbl_fase.texto_completo()
+        if texto and not self.ocupado and QAccessible.isActive():
+            QAccessible.updateAccessibility(QAccessibleAnnouncementEvent(self.lbl_fase, texto))
 
     def _filtros(self):
         self.filtro_texto = QLineEdit(placeholderText="Filtrar por título, artista o álbum…")
@@ -486,7 +507,7 @@ class MainWindow(QMainWindow):
                                   for ext, desc in FORMATOS.items()]
         menu.addSeparator()
         menu.addAction("Actualizar descarga…", lambda: self._actualizar_descarga()).setToolTip(
-            "Trae lo nuevo de la playlist de una carpeta ya descargada")
+            "Trae lo nuevo de la lista de una carpeta ya descargada")
         menu.setToolTipsVisible(True)
         self.btn_exportar.setMenu(menu)
         self.btn_descargar = QPushButton("Descargar audio", objectName="primary")
@@ -525,6 +546,7 @@ class MainWindow(QMainWindow):
         accion(["Ctrl+-"], lambda: self._paso_tamano(-1))
         accion(["Ctrl+0"], lambda: self._cambiar_tamano(100))
         accion(["Ctrl+F"], self._foco_filtro)
+        accion(["Ctrl+Z"], self._deshacer_quitar)   # en un campo de texto manda el suyo
         accion(["Ctrl+O"], self._abrir_lista)
         accion(["Ctrl+L"], self._foco_enlace)
         accion(["Ctrl+Shift+C"], lambda: self.btn_copiar.isEnabled() and self._copiar_todo())
@@ -1064,7 +1086,7 @@ class MainWindow(QMainWindow):
 
     def _actualizar_ytdlp(self):
         if self.ocupado:
-            self.lbl_fase.setText("Espera a que termine la conversión/descarga para actualizar yt-dlp")
+            self.lbl_fase.setText("Espera a que termine la conversión o descarga para actualizar yt-dlp")
             return
         d = abrir_actualizar(self)
         if d is not None and d.ok:
@@ -1224,7 +1246,26 @@ class MainWindow(QMainWindow):
         if self.ocupado:
             self.lbl_fase.setText("No se pueden quitar canciones mientras hay trabajo en curso")
             return
-        self.model.remove_rows(self._filas_seleccionadas())
+        filas = self._filas_seleccionadas()
+        if not filas:
+            return
+        self._quitadas.append(self.model.quitar(filas))
+        t = self._quitadas[-1][0][1]
+        self._texto_quitadas = f"Quitada «{t.label}»" if len(filas) == 1 else f"Quitadas {len(filas)} canciones"
+        self.lbl_fase.setText(self._texto_quitadas)
+        self._mostrar_estado()   # por si el texto es el mismo de antes
+
+    def _deshacer_quitar(self):
+        if self.ocupado or not self._quitadas:
+            return
+        quitadas = self._quitadas.pop()
+        self.model.reponer(quitadas)
+        n = len(quitadas)
+        self.lbl_fase.setText("Canción devuelta a la lista" if n == 1 else f"{n} canciones devueltas a la lista")
+        fila = self._fila_proxy(quitadas[0][0])
+        if fila >= 0:   # -1 si el filtro la esconde
+            self._seleccionar_fila_proxy(fila)
+        self.tabla.setFocus(Qt.OtherFocusReason)
 
     def _reintentar_fallidas(self):
         rows = [i for i, t in enumerate(self.model.tracks) if t.status in (Status.FAILED, Status.PENDING)]
@@ -1322,7 +1363,7 @@ class MainWindow(QMainWindow):
                 self, "Actualizar descarga",
                 f"«{carpeta.name}» no se descargó con la app o no tiene enlace de origen "
                 f"(no hay {ARCHIVO_MANIFIESTO} o no guarda el enlace de la lista).\n\n"
-                "Usa Convertir + Descargar audio para descargarla.")
+                "Convierte la lista y pulsa «Descargar audio» para descargarla.")
             return
         mover = self._confirmar_actualizacion(carpeta, manifiesto)
         if mover is None:
@@ -1536,7 +1577,7 @@ class MainWindow(QMainWindow):
         if self.ocupado:
             # Nunca destruir un QThread en marcha: se cancela y se cierra en _on_fin
             if not self._cerrar_al_terminar:
-                r = QMessageBox.question(self, "Salir", "Hay una conversión/descarga en curso. ¿Cancelar y salir?")
+                r = QMessageBox.question(self, "Salir", "Hay una conversión o descarga en curso. ¿Quieres cancelarla y salir?")
                 if r != QMessageBox.Yes:
                     event.ignore()
                     return

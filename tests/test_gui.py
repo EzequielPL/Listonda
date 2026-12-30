@@ -892,7 +892,7 @@ def test_actualizar_carpeta_sin_manifiesto_avisa(ventana, tmp_path, monkeypatch)
     _carpeta_descargada(tmp_path / "sin_enlace", origen="")
     ventana._actualizar_descarga(tmp_path / "sin_enlace")                    # manifiesto sin enlace
     assert len(avisos) == 2 and not lanzados
-    assert all("no se descargó con la app" in a and "Convertir" in a for a in avisos)
+    assert all("no se descargó con la app" in a and "Convierte la lista" in a for a in avisos)
 
 
 def test_actualizar_descarga_busca_solo_nuevas_y_descarga_en_la_carpeta(ventana, ajustes, tmp_path, monkeypatch):
@@ -1608,3 +1608,135 @@ def test_al_ocultar_la_entrada_el_foco_pasa_a_la_tabla(app, ventana):
     ventana.model.set_tracks([Track(title="A", status=Status.OK, youtube_url="u")])
     app.processEvents()
     assert ventana.tarjeta_entrada.isHidden() and ventana.focusWidget() is ventana.tabla
+
+
+# ── Deshacer, ajustes a prueba de despistes y accesibilidad ──────────────────
+
+def test_deshacer_quitar_deja_todo_como_estaba(app, ventana):
+    from listonda.download import ESTADO_ERROR, ESTADO_OK
+
+    m = ventana.model
+    m.set_tracks([Track(title=x, status=Status.OK, youtube_url="u") for x in "ABCDE"])
+    m.set_audio(1, ESTADO_ERROR)
+    m.set_motivo_audio(1, "403")
+    m.set_audio(4, ESTADO_OK)
+    antes = [id(t) for t in m.tracks], dict(m.audio), dict(m.motivos_audio)
+    ventana.tabla.selectRow(1)
+    ventana.tabla.selectionModel().select(ventana.proxy.index(3, 0), ventana.tabla.selectionModel().SelectionFlag.Select
+                                          | ventana.tabla.selectionModel().SelectionFlag.Rows)
+    ventana._quitar_seleccion()
+    assert [t.title for t in m.tracks] == ["A", "C", "E"]
+    assert ventana.btn_deshacer.isVisibleTo(ventana) and "2 canciones" in ventana.lbl_fase.texto_completo()
+    ventana.tabla.selectRow(0)
+    ventana._quitar_seleccion()                       # se deshace de la última a la primera
+    ventana.btn_deshacer.click()
+    assert [t.title for t in m.tracks] == ["A", "C", "E"] and not ventana.btn_deshacer.isVisibleTo(ventana)
+    ventana._deshacer_quitar()
+    assert ([id(t) for t in m.tracks], m.audio, m.motivos_audio) == antes
+    ventana._deshacer_quitar()                        # nada más que deshacer
+    assert len(m.tracks) == 5
+
+
+def test_deshacer_tras_vaciar_la_lista_y_no_en_otra(ventana):
+    ventana.model.set_tracks([Track(title="A", status=Status.OK, youtube_url="u")])
+    ventana.tabla.selectRow(0)
+    ventana._quitar_seleccion()
+    assert ventana.btn_deshacer.isVisibleTo(ventana)   # también con la lista vacía
+    ventana._nueva_lista([Track(title="Z")])
+    ventana._deshacer_quitar()
+    assert [t.title for t in ventana.model.tracks] == ["Z"]
+
+
+def test_la_rueda_no_cambia_los_ajustes(app, ajustes):
+    from PySide6.QtCore import QPoint
+    from PySide6.QtGui import QWheelEvent
+
+    from listonda.gui.dialogo_ajustes import DialogoAjustes
+
+    d = DialogoAjustes(ajustes)
+    d.show()
+    app.processEvents()
+    for campo in (d.simultaneas, d.n_results, d.scroll_pausa, d.fin_vueltas):
+        antes, p = campo.value(), QPointF(campo.rect().center())
+        for destino in (campo, campo.lineEdit()):
+            app.sendEvent(destino, QWheelEvent(p, p, QPoint(), QPoint(0, -120), Qt.NoButton, Qt.NoModifier,
+                                               Qt.NoScrollPhase, False))
+        assert campo.value() == antes
+    d.close()
+
+
+def test_plantilla_de_busqueda_se_valida(app, ajustes):
+    from listonda.gui.dialogo_ajustes import DialogoAjustes, plantilla_valida
+
+    assert plantilla_valida("{artist} - {title}") and plantilla_valida("") and plantilla_valida("{title} lyrics")
+    assert not any(plantilla_valida(x) for x in ("{artista}", "{title", "{}", "sin variables", "{title.x}"))
+    d = DialogoAjustes(ajustes)
+    d.plantilla.setText("{artista} - {title}")
+    d.accept()
+    assert d.result() != d.DialogCode.Accepted and ajustes["query_template"] == "{artist} - {title}"
+    assert d.lbl_plantilla.property("invalido")
+    d.plantilla.setText("{title}")
+    d.accept()
+    assert d.result() == d.DialogCode.Accepted and ajustes["query_template"] == "{title}"
+
+
+def test_borrar_busquedas_pide_confirmacion(app, ajustes, tmp_path, monkeypatch):
+    from listonda.gui import dialogo_ajustes
+
+    cache = tmp_path / "cache.json"
+    cache.write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(dialogo_ajustes, "CACHE_PATH", cache)
+    elegir = "Cancelar"
+    monkeypatch.setattr(QMessageBox, "exec", lambda caja: None)
+    monkeypatch.setattr(QMessageBox, "clickedButton",
+                        lambda caja: next(b for b in caja.buttons() if b.text() == elegir))
+    d = dialogo_ajustes.DialogoAjustes(ajustes)
+    d.btn_vaciar.click()
+    assert cache.exists() and d.btn_vaciar.isEnabled()
+    elegir = "Borrar"
+    d.btn_vaciar.click()
+    assert not cache.exists() and not d.btn_vaciar.isEnabled()
+
+
+def test_botones_de_qt_en_espanol(app):
+    from PySide6.QtCore import QTranslator
+
+    from listonda.gui.app import traducir_qt
+
+    assert traducir_qt(app)
+    caja = QMessageBox(QMessageBox.Question, "", "", QMessageBox.Yes | QMessageBox.No | QMessageBox.Cancel)
+    textos = {b.text().replace("&", "") for b in caja.buttons()}
+    for t in app.findChildren(QTranslator):
+        app.removeTranslator(t)
+    assert textos == {"Sí", "No", "Cancelar"}
+
+
+@pytest.mark.parametrize("tema", ["light", "dark"])
+def test_borde_de_los_campos_visible(tema):
+    from listonda.gui.tema import PALETAS
+
+    p = PALETAS[tema]
+    assert all(_contraste(p["campo"], p[f]) >= 3 for f in ("bg", "card", "input"))
+
+
+def test_avisos_para_lectores_de_pantalla(ventana, monkeypatch):
+    from listonda.gui import ventana as modulo
+
+    dichos = []
+
+    class Accesible:
+        isActive = staticmethod(lambda: True)
+        updateAccessibility = staticmethod(lambda e: dichos.append(e.message()))
+
+    monkeypatch.setattr(modulo, "QAccessible", Accesible)
+    ventana.lbl_fase.setText("3 enlaces copiados al portapapeles")
+    monkeypatch.setattr(type(ventana), "ocupado", property(lambda self: True))
+    ventana.lbl_fase.setText("Buscando 3/40 · A – B")
+    monkeypatch.undo()
+    assert dichos == ["3 enlaces copiados al portapapeles"]
+
+
+def test_parecido_en_porcentaje():
+    from listonda.gui.constantes import parecido
+
+    assert [parecido(x) for x in (0.87, 1.15, -0.2)] == ["87 %", "100 %", "0 %"]

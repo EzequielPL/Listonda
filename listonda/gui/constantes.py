@@ -20,6 +20,11 @@ def atajo(secuencia) -> str:
     return QKeySequence(secuencia).toString(QKeySequence.NativeText)
 
 
+def parecido(puntuacion: float) -> str:
+    """0.87 → «87 %» (la puntuación interna puede salirse de 0–1)."""
+    return f"{round(100 * min(1, max(0, puntuacion)))} %"
+
+
 def plural(n: int, singular: str, plural_: str | None = None) -> str:
     """plural(1, "canción", "canciones") → "1 canción"; plural(3, …) → "3 canciones"."""
     return f"{n} {singular if n == 1 else plural_ or singular + 's'}"

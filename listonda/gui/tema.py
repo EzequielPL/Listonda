@@ -19,14 +19,14 @@ PALETAS = {
     "dark": dict(bg="#15121a", card="#1d1923", alt="#211c28", input="#110e15", border="#3a3244",
                  text="#f4f0f7", muted="#b0a6ba", btn="#2b2533", btn_hover="#393143",
                  sel="#462d2a", accent="#ff8f4a", accent_hover="#ffa76f", danger="#ff7b93",
-                 on_accent="#2a1206", handle="#7b6f87",
+                 on_accent="#2a1206", handle="#7b6f87", campo="#73677f",
                  # Estados (contraste ≥ 4.5:1 sobre card/alt/input)
                  st_pending="#b0a6ba", st_searching="#ff9d60", st_ok="#ddd3e6",
                  st_doubtful="#f5d060", st_failed="#ff7b93", st_manual="#c4a5ff"),
     "light": dict(bg="#f3f1f5", card="#ffffff", alt="#faf8fb", input="#f8f6f9", border="#d5ceda",
                   text="#211a29", muted="#655b70", btn="#e9e5ed", btn_hover="#ddd7e3",
                   sel="#ffe5d4", accent="#b8430a", accent_hover="#983607", danger="#b91540",
-                  on_accent="#ffffff", handle="#867b91",
+                  on_accent="#ffffff", handle="#867b91", campo="#8f849a",
                   st_pending="#655b70", st_searching="#b8430a", st_ok="#4a4054",
                   st_doubtful="#7a5800", st_failed="#b91540", st_manual="#7526c9"),
 }
@@ -71,7 +71,7 @@ QFrame#reciente { border: none; border-top: 1px solid $border; }
 QFrame#reciente:hover { background: $btn; }
 
 QLineEdit, QPlainTextEdit, QComboBox, QSpinBox, QDoubleSpinBox {
-    background: $input; border: 1px solid $border; border-radius: 8px; padding: 7px 11px;
+    background: $input; border: 1px solid $campo; border-radius: 8px; padding: 7px 11px;
     selection-background-color: $accent; selection-color: $on_accent; placeholder-text-color: $muted;
 }
 QLineEdit#sourceUrl { padding: 0 15px; font-size: 15px; }
@@ -80,8 +80,13 @@ QLineEdit:disabled, QPlainTextEdit:disabled, QComboBox:disabled, QAbstractSpinBo
 QAbstractSpinBox QLineEdit { background: transparent; border: none; padding: 0; }
 QTableView QLineEdit { border-radius: 0; padding: 0 6px; }   /* editor de la celda del enlace */
 QAbstractSpinBox::up-button, QAbstractSpinBox::down-button {
-    subcontrol-origin: border; width: 0px; border: none;   /* sin flechas: rueda o teclado */
+    subcontrol-origin: border; width: 28px; border: none; background: transparent;
 }
+QAbstractSpinBox::up-button { subcontrol-position: top right; border-top-right-radius: 7px; }
+QAbstractSpinBox::down-button { subcontrol-position: bottom right; border-bottom-right-radius: 7px; }
+QAbstractSpinBox::up-button:hover, QAbstractSpinBox::down-button:hover { background: $btn_hover; }
+QAbstractSpinBox::up-arrow { image: url("$arriba"); width: 12px; height: 12px; }
+QAbstractSpinBox::down-arrow { image: url("$flecha"); width: 12px; height: 12px; }
 QLineEdit[state="invalid"] { border-color: $danger; }
 QLineEdit[state="valid"] { border-color: $accent; }
 QPlainTextEdit#log { background: $card; border-color: $card; color: $muted; }

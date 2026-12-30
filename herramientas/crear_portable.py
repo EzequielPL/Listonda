@@ -99,7 +99,7 @@ def recortar_qt(qt: Path):
     for p in list(qt.iterdir()):
         nombre = p.name.lower()
         if p.is_dir():
-            sobra = nombre != "plugins"
+            sobra = nombre not in ("plugins", "translations")
         elif nombre.startswith("qt6"):
             sobra = nombre not in dll
         elif nombre.endswith(".pyd"):
@@ -108,6 +108,9 @@ def recortar_qt(qt: Path):
             sobra = nombre.endswith((".exe", ".pyi", ".lib")) or nombre in ("opengl32sw.dll", "pyside6qml.abi3.dll")
         if sobra:
             shutil.rmtree(p) if p.is_dir() else p.unlink()
+    for p in list((qt / "translations").iterdir()):
+        if p.name != "qtbase_es.qm":   # Sí/No, Aceptar, copiar y pegar…
+            p.unlink()
     for carpeta in list((qt / "plugins").iterdir()):
         quedan = QT_PLUGINS.get(carpeta.name, set())
         for p in list(carpeta.iterdir()):

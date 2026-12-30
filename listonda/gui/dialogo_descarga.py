@@ -54,7 +54,7 @@ class DialogoDescarga(QDialog):
 
         # Solo aparece si la carpeta destino ya es una descarga con canciones que ya no están en la lista
         self.quitadas = QCheckBox()
-        self.quitadas.setToolTip("Si no se marca, se dejan donde están (se avisan en el log)")
+        self.quitadas.setToolTip("Si no se marca, se dejan donde están (se avisa en el registro)")
         self.lbl_existe = QLabel(objectName="muted", wordWrap=True)
 
         self.botones = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
