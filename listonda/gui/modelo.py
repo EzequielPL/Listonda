@@ -100,7 +100,8 @@ class TrackTableModel(QAbstractTableModel):
         if role == ROL_ORDEN:
             return self._orden(row, t, col)
         if role == Qt.ForegroundRole and col == self.COL_ESTADO:
-            return QColor(self.colores[t.status])
+            # «encontrada» es lo normal: en gris, para que destaque lo que hay que revisar
+            return self.color_apoyo if t.status == Status.OK else QColor(self.colores[t.status])
         if role == Qt.ForegroundRole and col == self.COL_AUDIO and row in self.audio:
             estado = self.audio[row][0]
             clave = {ESTADO_OK: Status.OK, ESTADO_EXISTE: Status.OK, ESTADO_ERROR: Status.FAILED,

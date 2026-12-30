@@ -594,7 +594,11 @@ class MainWindow(QMainWindow):
         if self.titulo_lista.texto_completo() != nombre:
             self.titulo_lista.setText(nombre)
         self.btn_entrada.setVisible(hay and not self.ocupado)
-        self.tarjeta_entrada.setVisible(not hay or self.btn_entrada.isChecked())
+        entrada = not hay or self.btn_entrada.isChecked()
+        if not entrada and self.tarjeta_entrada.isAncestorOf(self.focusWidget()):
+            # Si no, Qt pasa el foco al siguiente control (un contador) y parece seleccionado
+            self.tabla.setFocus(Qt.OtherFocusReason)
+        self.tarjeta_entrada.setVisible(entrada)
         filtro = self.filtro_estado.currentIndex()
         for estado, chip in self.chips.items():
             chip.setText(textos[estado])
@@ -639,6 +643,7 @@ class MainWindow(QMainWindow):
         self.btn_descargar.setEnabled(con_enlace and libre)
         self.btn_reintentar.setEnabled(libre and reintentables)
         self.btn_revisar.setVisible(c[Status.DOUBTFUL] > 0)
+        self.btn_revisar.setText(f"Revisar {plural(c[Status.DOUBTFUL], 'dudosa', 'dudosas')}")   # el siguiente paso, con cuántas
         self.btn_revisar.setEnabled(libre)
         self.accion_elegir.setEnabled(libre and hay)
 

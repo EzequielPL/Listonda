@@ -50,7 +50,7 @@ class DialogoAjustes(QDialog):
         self.clip.setChecked(ajustes["clipboard"])
         self.pausa = QDoubleSpinBox(minimum=0, maximum=10, singleStep=0.5, value=ajustes["pause"], suffix=" s")
         self.pausa.setToolTip("Espera entre una copia y la siguiente para que el gestor las detecte todas")
-        self.auto_descargar = QCheckBox("Descargar automáticamente al terminar de convertir")
+        self.auto_descargar = QCheckBox("Descargar al terminar de convertir")
         self.auto_descargar.setToolTip("Las dudosas no se descargan solas: revísalas y pulsa «Descargar audio»")
         self.auto_descargar.setChecked(ajustes["auto_download"])
         self.simultaneas = QSpinBox(minimum=1, maximum=MAX_SIMULTANEAS, value=ajustes["simultaneas"])
@@ -123,8 +123,26 @@ class DialogoAjustes(QDialog):
         botones.setContentsMargins(20, 12, 20, 16)
         lay.addWidget(botones)
         self.ensurePolished()
+        for w in pagina.findChildren(QWidget):   # medir con la letra de la hoja de estilos
+            w.ensurePolished()
+        self._alinear_etiquetas()
+        for grupo in self.grupos:   # las etiquetas han crecido: que los formularios vuelvan a medirse
+            grupo.layout().invalidate()
+        grupos.invalidate()
         alto = pagina.sizeHint().height() + botones.sizeHint().height() + 12
-        self.resize(px(580), min(alto, self.screen().availableGeometry().height() - 80, px(760)))
+        ancho = pagina.minimumSizeHint().width() + zona.verticalScrollBar().sizeHint().width() + 4
+        self.resize(max(px(580), ancho), min(alto, self.screen().availableGeometry().height() - 80, px(760)))
+
+    def _alinear_etiquetas(self):
+        """Cada formulario mide sus etiquetas por separado: con un ancho común, los campos quedan en columna."""
+        etiquetas = [g.layout().labelForField(g.layout().itemAt(i, QFormLayout.FieldRole).widget()
+                                              or g.layout().itemAt(i, QFormLayout.FieldRole).layout())
+                     for g in self.grupos for i in range(g.layout().rowCount())
+                     if g.layout().itemAt(i, QFormLayout.FieldRole) is not None]
+        etiquetas = [e for e in etiquetas if isinstance(e, QLabel)]
+        ancho = max(e.sizeHint().width() for e in etiquetas)
+        for e in etiquetas:
+            e.setMinimumWidth(ancho)
 
     def _grupo(self, titulo: str) -> QFormLayout:
         """Crea un QGroupBox (se añade al diálogo en orden) y devuelve su formulario."""

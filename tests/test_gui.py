@@ -88,7 +88,7 @@ def test_colores_estado_legibles(tema):
 
 
 def test_modelo_cambia_color_con_el_tema(ventana):
-    from listonda.gui.tema import colores_estado
+    from listonda.gui.tema import PALETAS, colores_estado
 
     m = ventana.model
     m.set_tracks([Track(title="A", status=Status.OK)])
@@ -98,7 +98,9 @@ def test_modelo_cambia_color_con_el_tema(ventana):
     ventana._cambiar_tema()
     tema = ventana.ajustes["theme"]
     assert tema != tema_antes and cambios
-    assert m.data(m.index(0, m.COL_ESTADO), Qt.ForegroundRole) == QColor(colores_estado(tema)[Status.OK])
+    assert m.data(m.index(0, m.COL_ESTADO), Qt.ForegroundRole) == QColor(PALETAS[tema]["muted"])   # lo normal, en gris
+    m.tracks[0].status = Status.DOUBTFUL
+    assert m.data(m.index(0, m.COL_ESTADO), Qt.ForegroundRole) == QColor(colores_estado(tema)[Status.DOUBTFUL])
     assert colores_estado(tema)[Status.OK] == ventana.chips[Status.OK].color
 
 
@@ -1559,3 +1561,50 @@ def test_txt_reabre_la_entrada(ventana, tmp_path):
     ventana._abrir_txt(ruta)
     assert ventana.texto.isVisibleTo(ventana) and ventana.btn_convertir.isEnabled()
     assert ventana.model.tracks[0].title == "Anterior"
+
+
+def test_campos_de_ajustes_alineados(app, ajustes):
+    from PySide6.QtWidgets import QFormLayout, QScrollArea, QWidget
+
+    from listonda.gui.dialogo_ajustes import DialogoAjustes
+
+    d = DialogoAjustes(ajustes)
+    d.show()
+    app.processEvents()
+    inicios = set()
+    for g in d.grupos:
+        f = g.layout()
+        for i in range(f.rowCount()):
+            etiqueta, campo = f.itemAt(i, QFormLayout.LabelRole), f.itemAt(i, QFormLayout.FieldRole)
+            if etiqueta and etiqueta.widget() and etiqueta.widget().text() and campo:
+                inicios.add(campo.geometry().x())
+    pagina, zona = d.findChild(QWidget, "paginaAjustes"), d.findChild(QScrollArea)
+    # Sin cortar nada por la derecha, salvo que el diálogo ya ocupe toda la pantalla
+    cabe = (zona.viewport().width() >= pagina.minimumSizeHint().width()
+            or d.frameGeometry().width() >= d.screen().availableGeometry().width())
+    d.close()
+    assert len(inicios) == 1 and cabe, (inicios, d.width())
+
+
+def test_controles_con_zona_pulsable_suficiente(app, ventana):
+    """Ningún botón ni casilla visible por debajo de 24 px de alto (WCAG 2.2, 2.5.8)."""
+    from PySide6.QtWidgets import QAbstractButton
+
+    ventana.show()
+    ventana.model.set_tracks([Track(title="A", status=Status.OK, youtube_url="u"),
+                              Track(title="B", status=Status.DOUBTFUL, youtube_url="u")])
+    ventana.filtro_estado.setCurrentIndex(2)
+    app.processEvents()
+    bajos = [(b.text() or b.accessibleName(), b.height()) for b in ventana.findChildren(QAbstractButton)
+             if b.isVisible() and b.height() < 24]
+    assert not bajos
+
+
+def test_al_ocultar_la_entrada_el_foco_pasa_a_la_tabla(app, ventana):
+    ventana.show()
+    ventana.url.setFocus()
+    app.processEvents()
+    assert ventana.focusWidget() is ventana.url
+    ventana.model.set_tracks([Track(title="A", status=Status.OK, youtube_url="u")])
+    app.processEvents()
+    assert ventana.tarjeta_entrada.isHidden() and ventana.focusWidget() is ventana.tabla

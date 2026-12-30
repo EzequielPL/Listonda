@@ -59,8 +59,7 @@ class FilaReciente(QFrame):
         h.setContentsMargins(12, 0, 4, 0)
         h.setSpacing(4)
         fuente = parse_source(r["url"])
-        self.origen = QLabel(fuente.provider if fuente else "Lista", objectName="origenReciente",
-                             alignment=Qt.AlignCenter)
+        self.origen = QLabel(fuente.provider if fuente else "Lista", objectName="origenReciente")
         h.addWidget(self.origen, 0, Qt.AlignVCenter)
         h.addSpacing(8)
         h.addWidget(titulo, 1)
@@ -81,7 +80,7 @@ class FilaReciente(QFrame):
         else:
             b.hide()
         self.btn_convertir = QPushButton("Convertir", objectName="ghost")
-        poner_icono(self.btn_convertir, "flecha", "accent")
+        poner_icono(self.btn_convertir, "flecha", "muted")
         self.btn_convertir.setAccessibleName(f"Convertir de nuevo {nombre}")
         self.btn_convertir.clicked.connect(lambda: convertir(r))
         h.addWidget(self.btn_convertir)
