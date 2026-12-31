@@ -5,9 +5,12 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  schedule:
+    - cron: "0 12 * * 1"   # lunes: solo integracion-macos
 
 jobs:
   tests:
+    if: github.event_name != 'schedule'
     strategy:
       fail-fast: false
       matrix:
@@ -27,11 +30,11 @@ jobs:
       - name: Tests
         run: python -m pytest -v
 
-  # Extracción real con Playwright en macOS. Spotify puede bloquear las IPs
-  # de GitHub, así que un fallo aquí no rompe el build.
+  # Extracción real con Playwright en macOS: una vez por semana o a mano (pestaña Actions).
+  # No va en los PR: depende de que Spotify no bloquee a GitHub y de que haya un Mac libre.
   integracion-macos:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
-    continue-on-error: true
     env:
       QT_QPA_PLATFORM: offscreen
       LISTONDA_NETWORK: "1"

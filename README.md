@@ -137,19 +137,19 @@ O con doble clic (usan el entorno virtual `.venv/`; si no existe, te piden ejecu
 - **Windows:** `abrir_app.bat`
 - **macOS:** `abrir_app.command`. La primera vez, macOS puede bloquearlo por venir de internet: haz **clic derecho → Abrir → Abrir**. Si dice que no tiene permisos, ejecuta una vez `chmod +x abrir_app.command instalar.command`.
 
-En Mac, los atajos usan **Cmd** (Cmd+C copia los enlaces seleccionados, Cmd+E elige otra versión, Cmd+, abre los Ajustes la tecla de borrar quita filas y Cmd+Z las devuelve).
+En Mac, los atajos usan **Cmd** (Cmd+C copia los enlaces seleccionados, Cmd+E elige otra versión, Cmd+, abre los Ajustes, la tecla de borrar quita filas y Cmd+Z las devuelve).
 
 - **Pegar y convertir** toma el enlace del portapapeles e inicia la conversión. Si lo pegas directamente en el campo, pulsa **Convertir** o Enter.
 - **Nueva lista** vuelve a mostrar la entrada sin borrar los resultados. Usa **Ocultar entrada** para volver a la tabla o **Ctrl+L** para editar el enlace.
 - **Enlace de la lista** (Spotify, Apple Music o YouTube). Para Spotify, pega una playlist o un álbum (`/playlist/…`, `/album/…`, `/intl-es/…`, `spotify:playlist:…`). El campo te indica si el enlace es válido.
 - **Lista de texto**: pega canciones con formato `Artista - Título`, una por línea. Sirve para playlists privadas o cuando Spotify cambia su web.
 - **Tabla**: las canciones aparecen en vivo mientras se extraen y cambian de estado:
-  `pendiente → buscando → encontrada / dudosa / sin match / manual`.
+  `pendiente → buscando → encontrada / dudosa / sin enlace / manual`.
   - La columna **Vídeo encontrado** muestra el título del vídeo elegido, para ver de un vistazo si es la canción correcta.
   - Haz clic en una cabecera para **ordenar** (por número, título, artista, duración, estado…).
   - Doble clic en el enlace para **pegar otro** a mano. Doble clic en el resto de la fila para abrir el vídeo.
   - **Elegir otra versión…** (clic derecho o `Ctrl+E`): lista los vídeos candidatos con su canal, su duración comparada con la original (p. ej. «+0:05») y cuánto se parece; el actual va marcado con ●. *Escuchar* lo abre en el navegador y *Usar esta versión* (o doble clic) lo elige. Si no hay candidatos guardados, los busca sin bloquear la ventana.
-  - Clic derecho: abrir, copiar, buscar a mano en YouTube, **marcar como correcta** (una dudosa que en realidad está bien), reintentar la búsqueda, **descargar solo las seleccionadas** o quitar la fila.
+  - Clic derecho: abrir, copiar, buscar a mano en YouTube, **marcar como correcta** (una dudosa que en realidad está bien), reintentar la búsqueda, **descargar solo las seleccionadas** o quitar la fila. Si quitas una sin querer, pulsa **Deshacer** o `Ctrl+Z`.
   - Tus correcciones (enlace pegado, versión elegida o «marcar como correcta») se **recuerdan**: si vuelves a convertir la misma lista, esas canciones salen como *manual* con tu elección (requiere la caché de búsquedas activada en *Ajustes*).
   - Filtra por texto o por estado. Los contadores de arriba (*encontradas*, *dudosas*, *sin enlace*) también filtran al pulsarlos; otra pulsación vuelve a *Todas*.
   - **Revisar dudosas** recorre las dudosas una a una con el diálogo de versiones (*Saltar* la deja como está, *Terminar revisión* para). Con el filtro *Dudosas* puesto, al corregir una se selecciona la siguiente.
