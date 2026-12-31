@@ -2,6 +2,7 @@
 
 import sys
 
+from PySide6.QtCore import QLibraryInfo, QTranslator
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication
 
@@ -10,6 +11,13 @@ from .ajustes import Ajustes
 from .constantes import ICON_PATH
 from .tema import aplicar_tema, tamano_valido
 from .ventana import MainWindow
+
+
+def traducir_qt(app: QApplication) -> bool:
+    """Textos propios de Qt en español (Sí/No, Aceptar, el menú de copiar y pegar), sea cual sea el idioma del sistema."""
+    traductor = QTranslator(app)
+    return (traductor.load("qtbase_es", QLibraryInfo.path(QLibraryInfo.TranslationsPath))
+            and app.installTranslator(traductor))
 
 
 def main() -> int:
@@ -22,6 +30,7 @@ def main() -> int:
     app.setApplicationVersion(__version__)
     app.setWindowIcon(QIcon(str(ICON_PATH)))
     app.setStyle("Fusion")
+    traducir_qt(app)
     ajustes = Ajustes()
     ancho = app.primaryScreen().availableGeometry().width()
     aplicar_tema(app, ajustes["theme"], tamano_valido(ajustes["text_size"], ancho))

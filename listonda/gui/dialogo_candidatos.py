@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
 )
 
 from ..models import Status, Track, fmt_duration
+from .constantes import parecido
 from .iconos import poner_icono
 from .tema import colores_estado, px
 from .workers import CandidatosWorker
@@ -47,7 +48,7 @@ class DialogoCandidatos(QDialog):
     """
 
     SALTAR = 2
-    COLUMNAS = ["Vídeo", "Canal", "Duración", "Puntuación"]
+    COLUMNAS = ["Vídeo", "Canal", "Duración", "Parecido"]
 
     def __init__(self, track: Track, opts: dict, tema: str = "dark", revision: bool = False, parent=None):
         super().__init__(parent)
@@ -65,7 +66,9 @@ class DialogoCandidatos(QDialog):
         self.lbl_estado = QLabel(objectName="muted", wordWrap=True)
 
         self.tabla = QTableWidget(0, len(self.COLUMNAS))
+        self.tabla.setAccessibleName("Vídeos candidatos")
         self.tabla.setHorizontalHeaderLabels(self.COLUMNAS)
+        self.tabla.horizontalHeaderItem(3).setToolTip("Cuánto coinciden el título, el artista y la duración")
         for col in range(len(self.COLUMNAS)):   # encabezados alineados como sus datos
             self.tabla.horizontalHeaderItem(col).setTextAlignment(
                 (Qt.AlignRight if col in (2, 3) else Qt.AlignLeft) | Qt.AlignVCenter)
@@ -92,7 +95,7 @@ class DialogoCandidatos(QDialog):
         self.btn_escuchar.clicked.connect(self._escuchar)
         buscar = QPushButton("Buscar a mano…")
         poner_icono(buscar, "buscar")
-        buscar.setToolTip("Abre la búsqueda en YouTube (luego pega el enlace en la celda)")
+        buscar.setToolTip("Abre la búsqueda en YouTube. Después, pega el enlace en la columna «Enlace de YouTube»")
         buscar.clicked.connect(self._buscar_a_mano)
         self.btn_usar = QPushButton("Usar esta versión", objectName="primary")
         self.btn_usar.setDefault(True)
@@ -162,7 +165,7 @@ class DialogoCandidatos(QDialog):
                 actual = i
             dif = diferencia_duracion(c.duration_s, self.track.duration_s)
             duracion = fmt_duration(c.duration_s) + (f"  ({dif})" if dif and dif != "=" else "")
-            celdas = [("●  " if es_actual else "") + c.title, c.channel, duracion, f"{c.score:.2f}"]
+            celdas = [("●  " if es_actual else "") + c.title, c.channel, duracion, parecido(c.score)]
             for col, texto in enumerate(celdas):
                 item = QTableWidgetItem(texto)
                 item.setToolTip(c.title if col == 0 else c.url if col == 1 else "")
